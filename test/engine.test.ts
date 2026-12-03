@@ -72,6 +72,20 @@ describe("Engine", () => {
     expect(seen).toEqual([{ entity: P, field: "rating", value: 4 }]);
   });
 
+  it("keeps the later of two changes to one field recorded before they are sent", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const ana = member(room, hub, ANA);
+    const ben = member(room, hub, BEN);
+    await ana.engine.start();
+    await ben.engine.start();
+    ana.engine.record([[P, "rating", 3]]);
+    ana.engine.record([[P, "rating", 4]]);
+    await settle(ana, ben);
+    expect(ana.engine.state.value(P, "rating")).toBe(4);
+    expect(ben.engine.state.value(P, "rating")).toBe(4);
+  });
+
   it("ends in one state whatever order and however often entries arrive", async () => {
     const room = await deriveRoom(makeRoomCode());
     const hub = new Hub();

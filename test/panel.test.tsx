@@ -18,6 +18,7 @@ import nodeDataChannel from "node-datachannel";
 import { RTCPeerConnection } from "node-datachannel/polyfill";
 import { adaptPeer } from "../src/realtime/rtc-adapter";
 import type { CreatePeer } from "../src/realtime/mesh";
+import type { AppPorts } from "../src/app/ports";
 import { linkLabel } from "../src/ui/format";
 import { confirmed, fakeUi } from "./support/fake-ui";
 import { portsRig, publicSockets } from "./support/ports";
@@ -41,9 +42,10 @@ afterEach(async () => {
   rmSync(shared, { recursive: true, force: true });
 });
 
-function start(name: string, createPeer: CreatePeer | null = null) {
+function start(name: string, createPeer: CreatePeer | null = null, onEditStored?: AppPorts["onEditStored"]) {
   const rig = portsRig(name, shared);
   rig.ports.createPeer = createPeer;
+  if (onEditStored) rig.ports.onEditStored = onEditStored;
   rig.ports.meshTiming = { gatherMs: 1000, connectMs: 3000, helloEveryMs: 200 };
   rig.settings.set("realtime", { publicSignalling: false, turn: null });
   const session = new CollabSession(rig.ports);
@@ -58,13 +60,71 @@ describe("CollabPanel", () => {
     initRuntime(React, fakeUi, ana.session);
     render(<CollabPanel />);
     expect(screen.getByRole("button", { name: "Create room" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByText(/keeps the same on every computer/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose folder…" }).getAttribute("title")).toMatch(/keeps the same on every computer/);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await screen.findByRole("button", { name: "Shared" });
     fireEvent.click(screen.getByRole("button", { name: "Create room" }));
     await screen.findByText("Nobody else has been heard from yet.");
-    expect(screen.getByText(/^Shared folder: Shared\. It keeps the record/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Room" })).toBeTruthy();
+    const how = screen.getByText("Shared folder: Shared");
+    expect(how.getAttribute("title")).toBe("It keeps the record; through it, changes take seconds to minutes.");
+    expect(how.parentElement?.style.overflowWrap).toBe("anywhere");
+    expect(how.parentElement?.style.minWidth).toBe("0px");
+    // An inline span in a plain div sits on the div's 16px/24px strut, so its
+    // wrapped lines come out double-spaced; a column flex box makes the span a
+    // block with its own line height.
+    expect(how.parentElement?.style.display).toBe("flex");
+    expect(how.parentElement?.style.flexDirection).toBe("column");
     expect(screen.getByRole("button", { name: "Copy room code" })).toBeTruthy();
   });
+
+  it("insets its content 12px, as core panels and sibling extensions do", () => {
+    const ana = start("Ana");
+    initRuntime(React, fakeUi, ana.session);
+    const { container, unmount } = render(<CollabPanel />);
+    expect((container.firstElementChild as HTMLElement).style.padding).toBe("12px");
+    unmount();
+    const side = start("Side");
+    side.ports.isMainWindow = false;
+    const other = new CollabSession(side.ports);
+    sessions.push(other);
+    initRuntime(React, fakeUi, other);
+    const second = render(<CollabPanel />);
+    expect(screen.getByText(/runs in the main window/)).toBeTruthy();
+    expect((second.container.firstElementChild as HTMLElement).style.padding).toBe("12px");
+  });
+
+  it("explains the room code and relay address in tooltips, not lines of text", () => {
+    const ana = start("Ana");
+    initRuntime(React, fakeUi, ana.session);
+    render(<CollabPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Join a room" }));
+    expect(screen.queryByText("Ask whoever made the room for its code.")).toBeNull();
+    expect(screen.getByLabelText("Room code").getAttribute("title")).toBe("Ask whoever made the room for its code.");
+    fireEvent.click(screen.getByRole("button", { name: "Relay" }));
+    expect(screen.queryByText(/The relay your studio runs/)).toBeNull();
+    expect(screen.getByLabelText("Relay address").getAttribute("title")).toMatch(/^The relay your studio runs/);
+  });
+
+  it("offers a teammate's waiting edit with the reason in the button's tooltip", async () => {
+    const ana = start("Ana");
+    const code = await ana.session.createRoom(FOLDER);
+    let stored: (photoId: string) => void = () => {};
+    const ben = start("Ben", null, (cb) => ((stored = cb), () => {}));
+    await ben.session.joinRoom(code, FOLDER);
+    ana.catalog.editing = "1";
+    ana.where.now = { module: "develop", developPhotoId: "1", photoId: "1", selectedIds: ["1"] };
+    ana.where.fire();
+    initRuntime(React, fakeUi, ana.session);
+    render(<CollabPanel />);
+    ben.catalog.edit("1", { exposure: 1 });
+    stored("1");
+    await screen.findByText("Ben changed this photo's edit.", {}, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: "Apply their edit" }).getAttribute("title")).toBe(
+      "Otherwise it is applied when you leave the photo",
+    );
+  }, 10_000);
 
   it("shows a teammate, the photo's stage and who is editing it", async () => {
     const ana = start("Ana");
@@ -85,6 +145,8 @@ describe("CollabPanel", () => {
     );
     await waitFor(() => expect(screen.getByText("Being edited by Ben")).toBeTruthy(), { timeout: 5000 });
     expect(screen.getAllByText(/editing IMG_0001\.CR3/).length).toBeGreaterThan(0);
+    const doing = screen.getAllByText(/editing IMG_0001\.CR3/).find((el) => el.hasAttribute("data-truncate"));
+    expect(doing?.getAttribute("title")).toBe(doing?.textContent);
 
     fireEvent.click(screen.getByRole("button", { name: "Edited" }));
     await waitFor(() => expect(ben.session.photoInfo("1")?.stage).toBe("edited"), { timeout: 5000 });
@@ -116,6 +178,81 @@ describe("CollabPanel", () => {
     confirmed.answer = true;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Leave room" })));
     await screen.findByRole("button", { name: "Create room" });
+  });
+
+  it("sets its small type through the kit's Text, at core's sizes and in its tones", async () => {
+    const ana = start("Ana");
+    const code = await ana.session.createRoom(FOLDER);
+    const ben = start("Ben");
+    await ben.session.joinRoom(code, FOLDER);
+    ben.where.now = { module: "develop", developPhotoId: "1", photoId: "1", selectedIds: ["1"] };
+    ben.where.fire();
+    ana.where.now = { module: "library", developPhotoId: null, photoId: "1", selectedIds: ["1"] };
+    ana.where.fire();
+    initRuntime(React, fakeUi, ana.session);
+    const { container } = render(
+      <>
+        <PresenceBar />
+        <CollabPanel />
+      </>,
+    );
+    const edited = await screen.findByText("Being edited by Ben", {}, { timeout: 5000 });
+    expect(edited.dataset).toMatchObject({ tone: "warning", size: "xs" });
+    expect(screen.getByText("Shared folder: Shared").dataset).toMatchObject({ tone: "secondary", size: "xs" });
+    expect(screen.getByText(/^Last change from the team:/).dataset).toMatchObject({ tone: "muted", size: "xs" });
+    const roomId = screen.getByText(/^Room id /);
+    expect(roomId.dataset).toMatchObject({ tone: "muted", size: "xs", mono: "", selectable: "" });
+    expect(roomId.parentElement?.style).toMatchObject({ overflowWrap: "anywhere", display: "flex", flexDirection: "column" });
+    for (const name of screen.getAllByText("Ben")) expect(name.dataset).toMatchObject({ tone: "primary", size: "sm" });
+    expect(screen.getByText("via folder, slower").dataset).toMatchObject({ tone: "muted", size: "xs" });
+    expect(container.querySelector("[style*='font-size']")).toBeNull();
+    expect(container.querySelector("[style*='font-family']")).toBeNull();
+  });
+
+  it("breaks a room id too long for its line at the middle, not before its last character", async () => {
+    const ana = start("Ana");
+    await ana.session.createRoom(FOLDER);
+    initRuntime(React, fakeUi, ana.session);
+    render(<CollabPanel />);
+    const id = ana.session.getView().roomId;
+    const text = await screen.findByText(/^Room id /);
+    expect(text.textContent).toBe(`Room id ${id}`);
+    const breaks = text.querySelectorAll("wbr");
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0].previousSibling?.textContent).toBe(id.slice(0, Math.ceil(id.length / 2)));
+  });
+
+  it("puts a relay address that isn't https in the danger tone", () => {
+    const ana = start("Ana");
+    initRuntime(React, fakeUi, ana.session);
+    const { container } = render(<CollabPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Relay" }));
+    fireEvent.change(screen.getByLabelText("Relay address"), { target: { value: "http://relay.example" } });
+    expect(screen.getByText("The address must start with https://").dataset).toMatchObject({ tone: "danger", size: "xs" });
+    expect(container.querySelector("[style*='font-size']")).toBeNull();
+  });
+
+  it("puts a failed join's problem in the danger tone at the kit's size", async () => {
+    const ana = start("Ana");
+    initRuntime(React, fakeUi, ana.session);
+    const { container } = render(<CollabPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Join a room" }));
+    fireEvent.change(screen.getByLabelText("Room code"), { target: { value: "slc1-nope" } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await screen.findByRole("button", { name: "Shared" });
+    fireEvent.click(screen.getByRole("button", { name: "Join room" }));
+    const problem = await screen.findByText(/isn't a room code/);
+    expect(problem.dataset).toMatchObject({ tone: "danger", size: "sm" });
+    expect(container.querySelector("[style*='font-size']")).toBeNull();
+  });
+
+  it("puts the pop-out note in the kit's Text", () => {
+    const rig = portsRig("Ana", shared);
+    const session = new CollabSession({ ...rig.ports, isMainWindow: false });
+    sessions.push(session);
+    initRuntime(React, fakeUi, session);
+    render(<CollabPanel />);
+    expect(screen.getByText(/runs in the main window/).dataset).toMatchObject({ tone: "secondary", size: "xs" });
   });
 
   it("says it runs in the main window when opened in a pop-out", () => {
@@ -167,10 +304,17 @@ describe("the path each teammate is on", () => {
     await ana.session.createRoom(FOLDER);
     initRuntime(React, fakeUi, ana.session);
     render(<CollabPanel />);
-    fireEvent.click(await screen.findByText("Find teammates over the internet"));
+    const internet = await screen.findByText("Find teammates over the internet");
+    expect(internet.getAttribute("title")).toMatch(/^Teammates connect directly.*Off, they find each other through the shared folder, which is slower\.$/);
+    expect(screen.getByLabelText("Find teammates over the internet")).toBeTruthy();
+    expect(screen.queryByText(/sealed notes on public/)).toBeNull();
+    fireEvent.click(internet);
     await waitFor(() => expect(ana.settings.get("realtime")).toMatchObject({ publicSignalling: true }));
     await waitFor(() => expect(publicSockets).toEqual(expect.arrayContaining(["wss://relay.damus.io", "wss://tracker.openwebtorrent.com"])));
-    fireEvent.change(await screen.findByLabelText("TURN server", {}, { timeout: 5000 }), { target: { value: "turns:turn.example:5349" } });
+    const turn = await screen.findByLabelText("TURN server", {}, { timeout: 5000 });
+    expect(turn.getAttribute("title")).toBe("For networks that block direct connections, if your studio runs one: turn: or turns: address.");
+    expect(screen.queryByText(/block direct connections/)).toBeNull();
+    fireEvent.change(turn, { target: { value: "turns:turn.example:5349" } });
     fireEvent.change(screen.getByLabelText("TURN user name"), { target: { value: "studio" } });
     fireEvent.change(screen.getByLabelText("TURN password"), { target: { value: "pw" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

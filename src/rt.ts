@@ -7,11 +7,29 @@
 import type { CollabSession } from "./app/session";
 import type { SafelightAPI } from "./safelight";
 
+export type Kit = Pick<
+  SafelightAPI["ui"],
+  | "Badge"
+  | "Button"
+  | "Card"
+  | "Field"
+  | "Row"
+  | "Section"
+  | "SegmentedControl"
+  | "Select"
+  | "Stack"
+  | "Text"
+  | "TextInput"
+  | "Toggle"
+  | "confirmDialog"
+  | "tokens"
+>;
+
 export let React!: SafelightAPI["react"];
-export let ui!: SafelightAPI["ui"];
+export let ui!: Kit;
 export let session!: CollabSession;
 
-export function initRuntime(react: SafelightAPI["react"], kit: SafelightAPI["ui"], current: CollabSession): void {
+export function initRuntime(react: SafelightAPI["react"], kit: Kit, current: CollabSession): void {
   React = react;
   ui = kit;
   session = current;

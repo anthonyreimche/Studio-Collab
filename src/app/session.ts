@@ -25,6 +25,7 @@ import {
   createCollection,
   deleteCollection,
   inCollection,
+  isDeleted,
   listCollections,
   renameCollection,
   setMembership,
@@ -76,6 +77,8 @@ export interface PhotoInfo {
   /** Names of others looking at it now. */
   viewedBy: string[];
   waitingEdit: boolean;
+  /** Who wrote the waiting edit; "Someone" when their name was never heard. */
+  waitingEditBy: string;
   tooBig: boolean;
   collections: string[];
 }
@@ -162,6 +165,11 @@ export class CollabSession {
       engine: this.engine?.view() ?? null,
       collections: this.engine ? listCollections(this.engine.state) : [],
     });
+    const shown = this.filter.collection;
+    if (shown && this.engine && isDeleted(this.engine.state, shown)) {
+      this.setFilter({ ...this.filter, collection: "" });
+      return;
+    }
     if (this.filterActive() && !this.filterTimer)
       this.filterTimer = setTimeout(() => {
         this.filterTimer = null;
@@ -249,7 +257,7 @@ export class CollabSession {
         transport: transport.make,
         store: this.ports.localStore,
         appVersion: this.ports.appVersion,
-        onApplied: (applied) => sync?.applied(applied),
+        onApplied: (applied, local) => sync?.applied(applied, local),
         onLoaded: () => sync?.recordOfflineChanges(),
       });
       sync = new CatalogSync({
@@ -420,12 +428,16 @@ export class CollabSession {
     const engine = this.engine;
     if (!sync || !engine) return null;
     const key = sync.keyFor(photoId);
-    const here = engine.view().members.filter((m) => m.fresh && key && m.photo === key);
+    const members = engine.view().members;
+    const here = members.filter((m) => m.fresh && key && m.photo === key);
+    const waitingEdit = sync.deferred.has(photoId);
+    const author = waitingEdit ? sync.editAuthor(photoId) : undefined;
     return {
       stage: sync.stageOf(photoId),
       editedBy: here.filter((m) => m.editing).map((m) => m.name),
       viewedBy: here.filter((m) => !m.editing).map((m) => m.name),
-      waitingEdit: sync.deferred.has(photoId),
+      waitingEdit,
+      waitingEditBy: members.find((m) => m.id === author)?.name ?? "Someone",
       tooBig: sync.oversized.has(photoId),
       collections: listCollections(engine.state)
         .filter((c) => inCollection(sync, photoId, c.id))

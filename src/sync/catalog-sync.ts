@@ -4,9 +4,12 @@
 // Outgoing: whatever the catalogue holds that the room's state doesn't
 // becomes a change. Incoming: whatever the room's state holds that the
 // catalogue doesn't is written to it. Comparing values both ways is what keeps
-// a value written here from coming back as a new change.
+// a value written here from coming back as a new change. A develop edit sends
+// only what changed since it was last read or written here, because the room
+// is ahead of the catalogue while a teammate's edit waits.
 
 import type { ColorLabel, EditState, ExifData, FlagStatus, CatalogPhoto, DevelopParams } from "../safelight";
+import { newer, type ChangeStamp } from "./clock";
 import type { Engine } from "./engine";
 import type { Applied, Change, FieldValue } from "./state";
 
@@ -82,6 +85,8 @@ function isDevelopParams(v: Record<string, FieldValue>): v is Record<string, Fie
   return typeof v.exposure === "number";
 }
 
+type EditSnapshot = Pick<EditState["stack"][number], "params" | "paramBag">;
+
 function withoutPrefix(fields: Record<string, FieldValue>, prefix: string): Record<string, FieldValue> {
   const out: Record<string, FieldValue> = {};
   for (const [k, v] of Object.entries(fields)) out[k.slice(prefix.length)] = v;
@@ -110,6 +115,11 @@ export class CatalogSync {
   readonly deferred = new Set<string>();
   /** Develop values too big to sync, by photo id. */
   readonly oversized = new Set<string>();
+  /** The develop values each photo's catalogue held when last read or
+   *  written here. A stored edit sends what changed since, not every value
+   *  that differs from the room: with a teammate's edit waiting while the
+   *  photo is open, those differences are theirs, not this person's. */
+  private readonly editBase = new Map<string, EditSnapshot>();
   private readonly listeners = new Set<() => void>();
 
   constructor(opts: CatalogSyncOptions) {
@@ -213,6 +223,19 @@ export class CatalogSync {
     return undefined;
   }
 
+  /** The member id behind the newest develop value someone else wrote for
+   *  the photo. */
+  editAuthor(photoId: string): string | undefined {
+    const self = this.opts.engine.memberId;
+    let last: ChangeStamp | undefined;
+    for (const entity of this.entitiesFor(photoId))
+      for (const field of Object.keys(this.state.fields(entity, "e/"))) {
+        const stamp = this.state.stamp(entity, field);
+        if (stamp && stamp[1] !== self && newer(stamp, last)) last = stamp;
+      }
+    return last?.[1];
+  }
+
   stageOf(photoId: string): Stage {
     const s = this.value(photoId, "stage");
     return isStage(s) ? s : "shot";
@@ -272,33 +295,52 @@ export class CatalogSync {
   async recordEdit(photoId: string, seeding = false): Promise<void> {
     const photo = this.opts.catalog.photos().find((p) => p.id === photoId);
     if (!photo) return;
+    const held = this.editBase.get(photoId);
     const edit = await this.opts.catalog.getEditState(photoId);
+    // A remote edit was written meanwhile: judge this one against it.
+    if (this.editBase.get(photoId) !== held) return this.recordEdit(photoId, seeding);
     const snap = edit?.stack[edit.currentIndex];
     if (!snap) return;
     const key = photoKey(photo);
     if (seeding && Object.keys(this.state.fields(key, "e/")).length) return;
+    const base = this.baseFor(photoId, key, edit);
+    this.editBase.set(photoId, snap);
     const changes: Change[] = [];
     let tooBig = false;
-    const compare = (field: string, value: unknown) => {
+    const compare = (field: string, value: unknown, was?: unknown) => {
       if (!isFieldValue(value)) return;
       const text = json(value);
       if (text.length > MAX_VALUE_BYTES) {
         tooBig = true;
         return;
       }
-      if (!this.state.has(key, field) || json(this.state.value(key, field)) !== text) changes.push([key, field, value]);
+      const changed = base ? json(was) !== text : !this.state.has(key, field) || json(this.state.value(key, field)) !== text;
+      if (changed) changes.push([key, field, value]);
     };
-    for (const [k, v] of Object.entries(snap.params)) compare(`e/p/${k}`, v);
+    const baseParams = new Map<string, unknown>(base ? Object.entries(base.params) : []);
+    for (const [k, v] of Object.entries(snap.params)) compare(`e/p/${k}`, v, baseParams.get(k));
     const bag = snap.paramBag ?? {};
-    for (const [k, v] of Object.entries(bag)) compare(`e/b/${k}`, v);
-    for (const [field, v] of Object.entries(this.state.fields(key, "e/b/")))
-      if (v !== null && !(field.slice(4) in bag)) changes.push([key, field, null]);
+    for (const [k, v] of Object.entries(bag)) compare(`e/b/${k}`, v, base?.paramBag?.[k]);
+    if (base) {
+      for (const k of Object.keys(base.paramBag ?? {})) if (!(k in bag)) changes.push([key, `e/b/${k}`, null]);
+    } else {
+      for (const [field, v] of Object.entries(this.state.fields(key, "e/b/")))
+        if (v !== null && !(field.slice(4) in bag)) changes.push([key, field, null]);
+    }
     if (tooBig) this.oversized.add(photoId);
     else this.oversized.delete(photoId);
     if (changes.length === 0) return;
     if (this.opts.autoStage() && stageRank(this.state.value(key, "stage")) < stageRank("edited"))
       changes.push([key, "stage", "edited"]);
     this.opts.engine.record(changes, { [key]: fingerprint(photo) });
+  }
+
+  /** What the photo's catalogue held before this stored edit: the values last
+   *  read or written here, else the step before the current one. None where
+   *  the room holds no develop values for the photo, so the whole edit goes. */
+  private baseFor(photoId: string, key: string, edit: EditState): EditSnapshot | undefined {
+    if (!Object.keys(this.state.fields(key, "e/p/")).length) return undefined;
+    return this.editBase.get(photoId) ?? edit.stack[edit.currentIndex - 1];
   }
 
   /** Mark photos exported (an export processor saw them leave). */
@@ -382,20 +424,32 @@ export class CatalogSync {
       photoId,
       setTimeout(() => {
         this.editTimers.delete(photoId);
-        if (this.opts.catalog.editingPhotoId() === photoId) {
-          this.deferred.add(photoId);
-          this.notify();
-        } else void this.applyEdit(photoId);
+        if (this.opts.catalog.editingPhotoId() === photoId) void this.holdEdit(photoId);
+        else void this.applyEdit(photoId);
       }, this.opts.settleMs ?? 250),
     );
   }
 
-  /** Write the room's develop values for the photo into its edit history, as
-   *  one new step. */
-  async applyEdit(photoId: string): Promise<void> {
-    this.deferred.delete(photoId);
+  /** Hold the room's edit for the open photo, unless it already matches what
+   *  the photo holds: a teammate's undo and redo leave nothing to apply. */
+  private async holdEdit(photoId: string): Promise<void> {
+    const merged = await this.mergedEdit(photoId);
+    if (!merged) return;
+    if (merged.unchanged && merged.current) {
+      this.editBase.set(photoId, merged.current);
+      if (!this.deferred.delete(photoId)) return;
+    } else this.deferred.add(photoId);
+    this.notify();
+  }
+
+  /** The photo's current step with the room's develop values laid over it.
+   *  `unchanged` where that is what the step already holds. */
+  private async mergedEdit(photoId: string): Promise<
+    | { edit: EditState | null; current: EditSnapshot | undefined; params: DevelopParams; paramBag: Record<string, unknown>; unchanged: boolean }
+    | undefined
+  > {
     const entity = this.keyFor(photoId) ?? this.entitiesFor(photoId)[0];
-    if (!entity) return;
+    if (!entity) return undefined;
     const fields: Record<string, FieldValue> = {};
     for (const e of [...this.entitiesFor(photoId)].reverse()) Object.assign(fields, this.state.fields(e, "e/"));
     const remoteParams = withoutPrefix(
@@ -411,18 +465,31 @@ export class CatalogSync {
     let params: DevelopParams;
     if (current) params = { ...current.params, ...remoteParams };
     else if (isDevelopParams(remoteParams)) params = remoteParams;
-    else return;
+    else return undefined;
     const paramBag: Record<string, unknown> = { ...(current?.paramBag ?? {}) };
     for (const [k, v] of Object.entries(remoteBag)) {
       if (v === null) delete paramBag[k];
       else paramBag[k] = v;
     }
-    if (current && json(current.params) === json(params) && json(current.paramBag ?? {}) === json(paramBag)) {
+    const unchanged = !!current && json(current.params) === json(params) && json(current.paramBag ?? {}) === json(paramBag);
+    return { edit, current, params, paramBag, unchanged };
+  }
+
+  /** Write the room's develop values for the photo into its edit history, as
+   *  one new step. */
+  async applyEdit(photoId: string): Promise<void> {
+    this.deferred.delete(photoId);
+    const merged = await this.mergedEdit(photoId);
+    if (!merged) return;
+    const { edit, current, params, paramBag } = merged;
+    if (merged.unchanged && current) {
+      this.editBase.set(photoId, current);
       this.notify();
       return;
     }
     const step = { timestamp: (this.opts.now ?? Date.now)(), label: this.opts.stepLabel(), params, paramBag };
     const stack = edit ? [...edit.stack.slice(0, edit.currentIndex + 1), step] : [step];
+    this.editBase.set(photoId, step);
     await this.opts.catalog.putEditState({ photoId, stack, currentIndex: stack.length - 1 });
     this.notify();
   }

@@ -187,6 +187,136 @@ describe("CatalogSync", () => {
     expect(ben.sync.deferred.size).toBe(0);
   });
 
+  it("doesn't hold a teammate's edit that matches the open photo after their undo and redo", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const ana = await join(room, hub, ANA, fakeCatalog(shoot()));
+    const ben = await join(room, hub, BEN, fakeCatalog(shoot()));
+    ben.catalog.edit("1", { exposure: 0.5 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    ben.catalog.edit("1", { contrast: -20 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ana.catalog.current("1")?.params.contrast).toBe(-20);
+
+    ana.catalog.editing = "1";
+    const held = ben.catalog.edits.get("1");
+    if (!held) throw new Error("no edit");
+    ben.catalog.edits.set("1", { ...held, currentIndex: held.currentIndex - 1 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect([...ana.sync.deferred]).toEqual(["1"]);
+
+    ben.catalog.edits.set("1", held);
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ana.sync.deferred.size).toBe(0);
+    expect(ana.catalog.current("1")?.params.contrast).toBe(-20);
+  });
+
+  it("doesn't hold a teammate's edit that already matches the open photo", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const ana = await join(room, hub, ANA, fakeCatalog(shoot()));
+    const ben = await join(room, hub, BEN, fakeCatalog(shoot()));
+    ben.catalog.edit("1", { exposure: 0.5 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    ben.catalog.edit("1", { contrast: -20 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    const steps = ana.catalog.edits.get("1")?.stack.length;
+
+    ana.catalog.editing = "1";
+    const held = ben.catalog.edits.get("1");
+    if (!held) throw new Error("no edit");
+    ben.catalog.edits.set("1", { ...held, currentIndex: held.currentIndex - 1 });
+    await ben.sync.recordEdit("1");
+    ben.catalog.edits.set("1", held);
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ana.sync.deferred.size).toBe(0);
+    expect(ana.catalog.edits.get("1")?.stack.length).toBe(steps);
+  });
+
+  it("keeps a teammate's setting when both have the photo open and each changes another", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const ana = await join(room, hub, ANA, fakeCatalog(shoot()));
+    const ben = await join(room, hub, BEN, fakeCatalog(shoot()));
+    ana.catalog.edit("1", { exposure: 0.5 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ben.catalog.current("1")?.params.exposure).toBe(0.5);
+
+    ana.catalog.editing = "1";
+    ben.catalog.editing = "1";
+    ben.catalog.edit("1", { contrast: 20 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect([...ana.sync.deferred]).toEqual(["1"]);
+    ana.catalog.edit("1", { temperature: 4800 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+
+    ana.catalog.editing = null;
+    ben.catalog.editing = null;
+    ana.sync.flushDeferred();
+    ben.sync.flushDeferred();
+    await settle(ana, ben);
+    for (const m of [ana, ben]) expect(m.catalog.current("1")?.params).toMatchObject({ exposure: 0.5, contrast: 20, temperature: 4800 });
+  });
+
+  it("sends only what a step changed after rejoining, while a teammate's edit waits", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const store = memoryLocalStore();
+    const anaCatalog = fakeCatalog(shoot());
+    const first = await join(room, hub, ANA, anaCatalog, { store });
+    const ben = await join(room, hub, BEN, fakeCatalog(shoot()));
+    first.catalog.edit("1", { exposure: 0.5 });
+    await first.sync.recordEdit("1");
+    await settle(first, ben);
+    first.sync.stop();
+    await first.engine.stop();
+    running.splice(running.indexOf(first), 1);
+    const ana = await join(room, hub, ANA, anaCatalog, { store });
+
+    ana.catalog.editing = "1";
+    ben.catalog.edit("1", { contrast: 20 });
+    await ben.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect([...ana.sync.deferred]).toEqual(["1"]);
+    ana.catalog.edit("1", { temperature: 4800 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+    ana.catalog.editing = null;
+    ana.sync.flushDeferred();
+    await settle(ana, ben);
+    for (const m of [ana, ben]) expect(m.catalog.current("1")?.params).toMatchObject({ exposure: 0.5, contrast: 20, temperature: 4800 });
+  });
+
+  it("sends a value an undo brought back", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const hub = new Hub();
+    const ana = await join(room, hub, ANA, fakeCatalog(shoot()));
+    const ben = await join(room, hub, BEN, fakeCatalog(shoot()));
+    ana.catalog.edit("1", { exposure: 0.5 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+    ana.catalog.edit("1", { exposure: 0.8 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ben.catalog.current("1")?.params.exposure).toBe(0.8);
+    const held = ana.catalog.edits.get("1");
+    if (!held) throw new Error("no edit");
+    ana.catalog.edits.set("1", { ...held, currentIndex: held.currentIndex - 1 });
+    await ana.sync.recordEdit("1");
+    await settle(ana, ben);
+    expect(ben.catalog.current("1")?.params.exposure).toBe(0.5);
+  });
+
   it("on a first join, takes the room's values and sends only what the room hasn't got", async () => {
     const room = await deriveRoom(makeRoomCode());
     const hub = new Hub();

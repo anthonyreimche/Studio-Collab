@@ -10,12 +10,6 @@ import { Setup } from "./Setup";
 import { ROLE_LABELS, STAGE_LABELS, activity, ago, ahead, linkLabel } from "./format";
 import { turnAddress } from "../settings";
 
-const small = (color: string): { fontSize: number; color: string; lineHeight: number } => ({
-  fontSize: 10,
-  color,
-  lineHeight: 1.5,
-});
-
 export function useSessionView(): SessionView {
   return React.useSyncExternalStore(session.subscribe, session.getView);
 }
@@ -61,14 +55,20 @@ function Profile({ view }: { view: SessionView }) {
   );
 }
 
+/** A folder path or a room id has no spaces to break at; it wraps anywhere
+ *  rather than running past the card. The column flex box makes the kit's
+ *  inline Text a block, so its lines keep their own line height instead of the
+ *  body's taller one. */
+const WRAP_ANYWHERE = { display: "flex", flexDirection: "column", overflowWrap: "anywhere", minWidth: 0 } as const;
+
 function Status({ view, now }: { view: SessionView; now: number }) {
-  const { Badge, Button, Card, Row, Stack, tokens } = ui;
+  const { Badge, Button, Card, Section, Stack, Text } = ui;
   const room = view.room;
   const engine = view.engine;
   if (!room) return null;
   const how =
     room.transport === "folder"
-      ? `Shared folder: ${room.folderLabel || "chosen folder"}. It keeps the record; through it, changes take seconds to minutes.`
+      ? `Shared folder: ${room.folderLabel || "chosen folder"}`
       : view.relayMode === "socket"
         ? "Relay, live connection."
         : "Relay, checked every few seconds.";
@@ -89,60 +89,78 @@ function Status({ view, now }: { view: SessionView; now: number }) {
   const detail = view.phase === "problem" ? view.problem : engine?.phase === "live" ? "" : (engine?.detail ?? "");
   return (
     <Card>
-      <Stack gap={6}>
-        <Row justify="space-between">
-          <span style={{ fontSize: 11, color: tokens.textPrimary }}>Room</span>
-          <Badge>{phase}</Badge>
-        </Row>
-        <span style={small(tokens.textSecondary)}>{how}</span>
-        {detail && <span style={small(tokens.labelRed)}>{detail}</span>}
-        {engine && engine.members.length > 0 && (
-          <span style={small(tokens.textSecondary)}>
-            Connected directly to {engine.members.filter((m) => m.link === "direct").length} of {engine.members.length}{" "}
-            {engine.members.length === 1 ? "teammate" : "teammates"}
-          </span>
-        )}
-        {view.phase === "other-project" && (
-          <Stack gap={6}>
-            <span style={small(tokens.textSecondary)}>
-              This room follows {room.project || "another project"}. Open it to sync, or let the room follow the
-              project open now.
-            </span>
-            <Button size="sm" onClick={() => void session.useOpenProject()}>
-              Use this project
-            </Button>
-          </Stack>
-        )}
-        {view.phase === "no-project" && <span style={small(tokens.textSecondary)}>Open the shoot's folder to sync.</span>}
-        {engine && engine.unsent > 0 && (
-          <span style={small(tokens.textSecondary)}>
-            {engine.unsent} {engine.unsent === 1 ? "change" : "changes"} waiting to be sent
-          </span>
-        )}
-        {engine && engine.rejected > 0 && (
-          <span style={small(tokens.labelYellow)}>
-            {engine.rejected} {engine.rejected === 1 ? "entry" : "entries"} turned away: not sealed with this room's code
-          </span>
-        )}
-        {engine?.held.map((h) => (
-          <span key={h.by} style={small(tokens.labelYellow)}>
-            {h.name}'s clock runs {ahead(h.aheadMs)} ahead; their changes wait until it is set right.
-          </span>
-        ))}
-        {room.transport === "relay" && view.phase === "running" && view.relayMode === "poll" && view.socketAccess !== "unavailable" && (
-          <LiveUpgrade relayUrl={room.relayUrl} access={view.socketAccess} />
-        )}
-        <span style={small(tokens.textMuted)}>
-          Last change from the team: {ago(lastChange(view), now)}
-        </span>
-        {view.roomId && (
-          <span style={{ ...small(tokens.textMuted), fontFamily: tokens.fontCode, userSelect: "text" }}>
-            Room id {view.roomId}
-          </span>
-        )}
-      </Stack>
+      <Section title="Room" right={<Badge>{phase}</Badge>}>
+        <Stack gap={6}>
+          <div style={WRAP_ANYWHERE}>
+            <Text
+              size="xs"
+              tone="secondary"
+              title={room.transport === "folder" ? "It keeps the record; through it, changes take seconds to minutes." : undefined}
+            >
+              {how}
+            </Text>
+          </div>
+          {detail && <Text size="xs" tone="danger">{detail}</Text>}
+          {engine && engine.members.length > 0 && (
+            <Text size="xs" tone="secondary">
+              Connected directly to {engine.members.filter((m) => m.link === "direct").length} of {engine.members.length}{" "}
+              {engine.members.length === 1 ? "teammate" : "teammates"}
+            </Text>
+          )}
+          {view.phase === "other-project" && (
+            <Stack gap={6}>
+              <Text size="xs" tone="secondary">
+                This room follows {room.project || "another project"}. Open it to sync, or let the room follow the
+                project open now.
+              </Text>
+              <Button size="sm" onClick={() => void session.useOpenProject()}>
+                Use this project
+              </Button>
+            </Stack>
+          )}
+          {view.phase === "no-project" && <Text size="xs" tone="secondary">Open the shoot's folder to sync.</Text>}
+          {engine && engine.unsent > 0 && (
+            <Text size="xs" tone="secondary">
+              {engine.unsent} {engine.unsent === 1 ? "change" : "changes"} waiting to be sent
+            </Text>
+          )}
+          {engine && engine.rejected > 0 && (
+            <Text size="xs" tone="warning">
+              {engine.rejected} {engine.rejected === 1 ? "entry" : "entries"} turned away: not sealed with this room's code
+            </Text>
+          )}
+          {engine?.held.map((h) => (
+            <Text key={h.by} size="xs" tone="warning">
+              {h.name}'s clock runs {ahead(h.aheadMs)} ahead; their changes wait until it is set right.
+            </Text>
+          ))}
+          {room.transport === "relay" && view.phase === "running" && view.relayMode === "poll" && view.socketAccess !== "unavailable" && (
+            <LiveUpgrade relayUrl={room.relayUrl} access={view.socketAccess} />
+          )}
+          <Text size="xs" tone="muted">
+            Last change from the team: {ago(lastChange(view), now)}
+          </Text>
+          {view.roomId && (
+            <div style={WRAP_ANYWHERE}>
+              <Text size="xs" tone="muted" mono selectable>
+                Room id {halves(view.roomId)[0]}
+                <wbr />
+                {halves(view.roomId)[1]}
+              </Text>
+            </div>
+          )}
+        </Stack>
+      </Section>
     </Card>
   );
+}
+
+/** An id split at its middle: given a break there, an id one character too
+ *  wide for the card wraps in two even halves rather than leaving its last
+ *  character alone on a line. */
+function halves(id: string): [string, string] {
+  const mid = Math.ceil(id.length / 2);
+  return [id.slice(0, mid), id.slice(mid)];
 }
 
 function lastChange(view: SessionView): number | null {
@@ -151,9 +169,9 @@ function lastChange(view: SessionView): number | null {
 }
 
 function LiveUpgrade({ relayUrl, access }: { relayUrl: string; access: SessionView["socketAccess"] }) {
-  const { Button, tokens } = ui;
+  const { Button, Text } = ui;
   if (access === "after-restart")
-    return <span style={small(tokens.textSecondary)}>Restart Safelight to switch to the live connection.</span>;
+    return <Text size="xs" tone="secondary">Restart Safelight to switch to the live connection.</Text>;
   return (
     <Button size="sm" onClick={() => void session.allowLiveConnection(relayUrl)}>
       Use a live connection
@@ -161,13 +179,22 @@ function LiveUpgrade({ relayUrl, access }: { relayUrl: string; access: SessionVi
   );
 }
 
+function Doing({ text }: { text: string }) {
+  const { Text } = ui;
+  return (
+    <Text size="xs" tone="secondary" truncate title={text}>
+      {text}
+    </Text>
+  );
+}
+
 function People({ view, now }: { view: SessionView; now: number }) {
-  const { Section, Stack, Row, tokens } = ui;
+  const { Section, Stack, Row, Text, tokens } = ui;
   const members = view.engine?.members ?? [];
   return (
     <Section title="People">
       {members.length === 0 ? (
-        <span style={small(tokens.textMuted)}>Nobody else has been heard from yet.</span>
+        <Text size="xs" tone="muted">Nobody else has been heard from yet.</Text>
       ) : (
         <Stack gap={4}>
           {members.map((m) => (
@@ -181,17 +208,23 @@ function People({ view, now }: { view: SessionView; now: number }) {
                   background: m.fresh ? tokens.labelGreen : tokens.textMuted,
                 }}
               />
-              <span style={{ fontSize: 11, color: tokens.textPrimary }}>{m.name}</span>
-              {m.role && <span style={small(tokens.textMuted)}>{ROLE_LABELS[m.role]}</span>}
-              <span style={{ ...small(tokens.textSecondary), flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {m.fresh
-                  ? m.photo
-                    ? `${activity(m.module, m.editing, m.role)} ${session.photoNameFor(m.photo)}`
-                    : activity(m.module, false, m.role)
-                  : `seen ${ago(m.seenAt, now)}`}
-              </span>
-              <span style={{ ...small(m.link === "direct" ? tokens.labelGreen : tokens.textMuted), flex: "none" }}>
-                {linkLabel(m)}
+              <Text>{m.name}</Text>
+              {m.role && <Text size="xs" tone="muted">{ROLE_LABELS[m.role]}</Text>}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Doing
+                  text={
+                    m.fresh
+                      ? m.photo
+                        ? `${activity(m.module, m.editing, m.role)} ${session.photoNameFor(m.photo)}`
+                        : activity(m.module, false, m.role)
+                      : `seen ${ago(m.seenAt, now)}`
+                  }
+                />
+              </div>
+              <span style={{ flex: "none" }}>
+                <Text size="xs" tone={m.link === "direct" ? "success" : "muted"}>
+                  {linkLabel(m)}
+                </Text>
               </span>
             </Row>
           ))}
@@ -202,7 +235,7 @@ function People({ view, now }: { view: SessionView; now: number }) {
 }
 
 function ThisPhoto({ view }: { view: SessionView }) {
-  const { Button, Section, SegmentedControl, Stack, tokens } = ui;
+  const { Button, Section, SegmentedControl, Stack, Text } = ui;
   const ids = view.here.selectedIds.length ? view.here.selectedIds : view.here.photoId ? [view.here.photoId] : [];
   const photoId = view.here.photoId;
   const info = photoId ? session.photoInfo(photoId) : null;
@@ -220,23 +253,25 @@ function ThisPhoto({ view }: { view: SessionView }) {
           options={STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s] }))}
         />
         {info.editedBy.length > 0 && (
-          <span style={small(tokens.labelYellow)}>Being edited by {info.editedBy.join(", ")}</span>
+          <Text size="xs" tone="warning">Being edited by {info.editedBy.join(", ")}</Text>
         )}
         {info.viewedBy.length > 0 && (
-          <span style={small(tokens.textSecondary)}>Also open for {info.viewedBy.join(", ")}</span>
+          <Text size="xs" tone="secondary">Also open for {info.viewedBy.join(", ")}</Text>
         )}
         {info.waitingEdit && (
           <Stack gap={4}>
-            <span style={small(tokens.textSecondary)}>
-              Someone changed this photo's edit. It is applied when you leave the photo, or now:
-            </span>
-            <Button size="sm" onClick={() => void session.applyWaitingEdit(photoId)}>
+            <Text size="xs" tone="secondary">{info.waitingEditBy} changed this photo's edit.</Text>
+            <Button
+              size="sm"
+              title="Otherwise it is applied when you leave the photo"
+              onClick={() => void session.applyWaitingEdit(photoId)}
+            >
               Apply their edit
             </Button>
           </Stack>
         )}
         {info.tooBig && (
-          <span style={small(tokens.textMuted)}>Part of this edit is too big to share (over 200 KB) and stays here.</span>
+          <Text size="xs" tone="muted">Part of this edit is too big to share (over 200 KB) and stays here.</Text>
         )}
       </Stack>
     </Section>
@@ -244,7 +279,7 @@ function ThisPhoto({ view }: { view: SessionView }) {
 }
 
 function Collections({ view }: { view: SessionView }) {
-  const { Button, Row, Section, Stack, TextInput, tokens } = ui;
+  const { Button, Row, Section, Stack, Text, TextInput } = ui;
   const [name, setName] = React.useState("");
   const [renaming, setRenaming] = React.useState<{ id: string; name: string } | null>(null);
   const ids = view.here.selectedIds.length ? view.here.selectedIds : view.here.photoId ? [view.here.photoId] : [];
@@ -276,13 +311,15 @@ function Collections({ view }: { view: SessionView }) {
             />
           ) : (
             <Row key={c.id} gap={4}>
-              <span
+              <div
                 onDoubleClick={() => setRenaming({ id: c.id, name: c.name })}
                 title="Double-click to rename"
-                style={{ fontSize: 11, color: tokens.textPrimary, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                style={{ flex: 1, minWidth: 0 }}
               >
-                {c.name} <span style={{ color: tokens.textMuted }}>{c.count}</span>
-              </span>
+                <Text truncate>
+                  {c.name} <Text tone="muted">{c.count}</Text>
+                </Text>
+              </div>
               <Button
                 size="sm"
                 variant="ghost"
@@ -364,7 +401,7 @@ function Filter({ view }: { view: SessionView }) {
 }
 
 function Connections({ view }: { view: SessionView }) {
-  const { Button, Field, Section, Stack, TextInput, Toggle, tokens } = ui;
+  const { Button, Field, Section, Stack, Text, TextInput, Toggle } = ui;
   const saved = view.realtime.turn;
   const [url, setUrl] = React.useState(saved?.url ?? "");
   const [username, setUsername] = React.useState(saved?.username ?? "");
@@ -372,7 +409,7 @@ function Connections({ view }: { view: SessionView }) {
   if (!view.directAvailable)
     return (
       <Section title="Connections">
-        <span style={small(tokens.textMuted)}>Direct connections aren't available in this window.</span>
+        <Text size="xs" tone="muted">Direct connections aren't available in this window.</Text>
       </Section>
     );
   const turnUrl = turnAddress(url);
@@ -383,16 +420,24 @@ function Connections({ view }: { view: SessionView }) {
         <Toggle
           checked={view.realtime.publicSignalling}
           onChange={(on) => session.setRealtime({ ...view.realtime, publicSignalling: on })}
-          label="Find teammates over the internet"
+          label={
+            <span
+              title={`Teammates connect directly, so changes arrive at once. To find each other they leave sealed notes on public Nostr relays and WebTorrent trackers, which see your IP address and a room tag that changes daily, never your photos or edits. Off, they find each other through ${view.room?.transport === "relay" ? "your relay" : "the shared folder, which is slower"}.`}
+            >
+              Find teammates over the internet
+            </span>
+          }
+          ariaLabel="Find teammates over the internet"
         />
-        <span style={small(tokens.textMuted)}>
-          Teammates connect directly, so changes arrive at once. To find each other they leave sealed notes on public
-          Nostr relays and WebTorrent trackers, which see your IP address and a room tag that changes daily, never
-          your photos or edits. Off, they find each other through {view.room?.transport === "relay" ? "your relay" : "the shared folder, which is slower"}.
-        </span>
-        <Field label="TURN server (optional)" hint="For networks that block direct connections, if your studio runs one: turn: or turns: address.">
+        <Field label="TURN server (optional)">
           <Stack gap={4}>
-            <TextInput value={url} onChange={setUrl} placeholder="turns:turn.your-studio.com:5349" aria-label="TURN server" />
+            <TextInput
+              value={url}
+              onChange={setUrl}
+              placeholder="turns:turn.your-studio.com:5349"
+              aria-label="TURN server"
+              title="For networks that block direct connections, if your studio runs one: turn: or turns: address."
+            />
             <TextInput value={username} onChange={setUsername} placeholder="User name" aria-label="TURN user name" />
             <TextInput value={credential} onChange={setCredential} type="password" placeholder="Password" aria-label="TURN password" />
             <Button
@@ -451,17 +496,19 @@ function RoomFooter({ autoStage }: { autoStage: boolean }) {
 }
 
 export function CollabPanel() {
-  const { Stack, tokens } = ui;
+  const { Stack, Text } = ui;
   const view = useSessionView();
   const now = useNow();
   if (!view.mainWindow)
     return (
-      <div style={{ padding: 10, ...small(tokens.textSecondary) }}>
-        Studio Collab runs in the main window. What you change here reaches the room through it.
+      <div style={{ padding: 12 }}>
+        <Text size="xs" tone="secondary">
+          Studio Collab runs in the main window. What you change here reaches the room through it.
+        </Text>
       </div>
     );
   return (
-    <div style={{ padding: 10 }}>
+    <div style={{ padding: 12 }}>
       <Stack gap={14}>
         <Profile view={view} />
         {view.room ? (

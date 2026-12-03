@@ -14,8 +14,8 @@ channels, section 6.4), find each other through free public signalling
 shared folder or a self-hosted relay as the lasting record and the way to
 catch up.
 
-Version 1.0.0. Extension id `studio-collab`. Needs Safelight 3.2.4 (kept
-folders, `api.network`); live relay sockets need the `api.sockets` seam
+Version 1.0.2. Extension id `studio-collab`. Needs Safelight 3.2.9 (kept
+folders, `api.network`, the UI kit's `Text`); live relay sockets need the `api.sockets` seam
 described in section 8, and are feature-detected.
 
 ## 1. Overview
@@ -152,6 +152,18 @@ Echo. The engine writes a winning remote value into the catalogue; the
 catalogue then reports a change. The engine compares catalogue values with the
 merged state and makes an op only where they differ, so applied values never
 come back as new ops.
+
+Develop edits are the exception: a stored edit sends the parameters that
+changed since the catalogue's values were last read or written here (else
+since the previous history step), not every one that differs from the room.
+A teammate's edit to a photo open in Develop waits until it's left, and in
+the meantime the room's values for that photo are newer than the
+catalogue's; diffing against the room would send those stale values back and
+undo the teammate's settings. Where the room holds no develop values for the
+photo, the whole edit is sent.
+
+Changes recorded before a flush go out in one op, under one stamp; a field
+changed twice keeps only its last value.
 
 Joining. On the first connection of a member to a room, after catch-up:
 
@@ -464,7 +476,8 @@ folder):
 - A remote develop edit for the photo open in Develop is not applied while it
   is open (it would reload the canvas and drop the active tool). The panel
   shows "Ana changed this photo's edit" with an Apply button; leaving the
-  photo applies it.
+  photo applies it. A remote edit that already matches the open photo (a
+  teammate's undo and redo) isn't held, and withdraws a notice already shown.
 
 ## 8. Core seam: user-approved live connections (`api.sockets`)
 

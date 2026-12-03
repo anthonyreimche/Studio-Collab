@@ -24,7 +24,7 @@ export function listCollections(state: RoomState): TeamCollection[] {
   for (const entity of state.entityKeys("c:")) {
     const id = ID.exec(entity)?.[1];
     const name = state.value(entity, "name");
-    if (!id || state.value(entity, "deleted") === true || typeof name !== "string") continue;
+    if (!id || isDeleted(state, id) || typeof name !== "string") continue;
     out.push({ id, name, count: counts.get(id) ?? 0 });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -43,6 +43,9 @@ export function renameCollection(engine: Engine, id: string, name: string): void
 export function deleteCollection(engine: Engine, id: string): void {
   engine.record([[`c:${id}`, "deleted", true]]);
 }
+
+/** Whether the collection was deleted, here or by a teammate. */
+export const isDeleted = (state: RoomState, id: string): boolean => state.value(`c:${id}`, "deleted") === true;
 
 export function setMembership(sync: CatalogSync, engine: Engine, photoIds: string[], id: string, member: boolean): void {
   const changes = photoIds.flatMap((photoId) => {

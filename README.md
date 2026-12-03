@@ -6,7 +6,10 @@ split between people, Studio Collab keeps everyone's Safelight in step:
 - **Ratings, flags, colour labels and keywords**, as soon as they change.
 - **Develop edits**, merged per setting: Ana's exposure and Ben's white
   balance on the same photo both survive. A teammate's edit lands as one new
-  step in your history, so you can undo it.
+  step in your history, so you can undo it. While you have that photo open in
+  Develop, their edit waits: the panel says "Ben changed this photo's edit."
+  and it is applied when you leave the photo, or straight away with **Apply
+  their edit**.
 - **Team collections** everyone shares, with a grid filter to show one.
 - **Stages**: each photo moves from Shot to Culled, Edited and Exported as the
   team works (or set it by hand), with a grid filter by stage.
@@ -35,7 +38,7 @@ The shared folder's provider and the relay only ever see sealed data:
 not your photos' names, your ratings, your keywords or your edits. Your photos
 themselves stay where your team keeps them; Studio Collab never copies them.
 
-Needs Safelight 3.2.4. Live relay connections need Safelight 3.2.5.
+Needs Safelight 3.2.9.
 
 ## Before you start
 
@@ -151,7 +154,7 @@ back when the relay restarts. `ALLOWED_ROOMS=<id>,<id>` locks it to your rooms.
    Relay**, enter the relay address, click **Allow address** and allow it in
    Safelight's dialogue, then **Create room** / **Join room**.
 2. The room works straight away, checking the relay every few seconds.
-3. On Safelight 3.2.5 or later, click **Use a live connection** in the panel
+3. Click **Use a live connection** in the panel
    and allow it. After you restart Safelight, the relay is live too, and it
    also helps teammates find each other for direct connections.
 
@@ -168,7 +171,7 @@ shoot.
 
 - **The room code is the key.** Anyone with it can read and change the
   room. Share it privately. Safelight keeps it in your computer's keychain
-  where it can (Safelight 3.2.5 and later), otherwise in the extension's
+  where it can, otherwise in the extension's
   settings.
 - Without the code, someone who can reach the shared folder or the relay can't
   read anything or add a change: every entry is encrypted and checked, and

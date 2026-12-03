@@ -92,6 +92,18 @@ interface HeardPresence {
   receivedAt: number;
 }
 
+/** One op's changes share a stamp, and of two equal stamps the first taken
+ *  stands, so a field changed twice before a flush keeps only its last value. */
+function latestOfEach(changes: Change[]): Change[] {
+  const byField = new Map<string, Change>();
+  for (const change of changes) {
+    const at = JSON.stringify([change[0], change[1]]);
+    byField.delete(at);
+    byField.set(at, change);
+  }
+  return [...byField.values()];
+}
+
 export class Engine {
   state = new RoomState();
   private readonly opts: EngineOptions;
@@ -366,7 +378,7 @@ export class Engine {
     const pending = this.pending;
     this.pending = [];
     this.enqueue(async () => {
-      const changes = pending.flatMap((p) => p.changes);
+      const changes = latestOfEach(pending.flatMap((p) => p.changes));
       const fp: Record<string, string> = Object.assign({}, ...pending.map((p) => p.fp));
       const applied: Applied[] = [];
       for (let i = 0; i < changes.length; i += MAX_CHANGES_PER_OP) {

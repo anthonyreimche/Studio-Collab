@@ -2,11 +2,11 @@
 // so a test can find controls by role and label and drive them.
 
 import * as React from "react";
-import type { SafelightAPI } from "../../src/safelight";
+import type { Kit } from "../../src/rt";
 
 export const confirmed: { titles: string[]; answer: boolean } = { titles: [], answer: true };
 
-export const fakeUi: SafelightAPI["ui"] = {
+export const fakeUi: Kit = {
   Button: ({ variant: _v, size: _s, active: _a, full: _f, children, ...rest }) => <button {...rest}>{children}</button>,
   Select: ({ value, onChange, options, ariaLabel }) => (
     <select value={value} aria-label={ariaLabel} onChange={(e) => onChange(e.target.value)}>
@@ -18,10 +18,6 @@ export const fakeUi: SafelightAPI["ui"] = {
     </select>
   ),
   TextInput: ({ value, onChange, ...rest }) => <input value={value} onChange={(e) => onChange(e.target.value)} {...rest} />,
-  NumberInput: ({ value, onChange, width: _w, ...rest }) => (
-    <input type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} {...rest} />
-  ),
-  TextArea: ({ value, onChange, mono: _m, ...rest }) => <textarea value={value} onChange={(e) => onChange(e.target.value)} {...rest} />,
   Toggle: ({ checked, onChange, label, ariaLabel }) => (
     <label>
       <input type="checkbox" checked={checked} aria-label={ariaLabel} onChange={(e) => onChange(e.target.checked)} />
@@ -53,7 +49,19 @@ export const fakeUi: SafelightAPI["ui"] = {
   ),
   Card: ({ children }) => <div>{children}</div>,
   Badge: ({ children }) => <span>{children}</span>,
-  ProgressBar: ({ value }) => <progress value={value} />,
+  Text: ({ tone = "primary", size = "sm", mono, truncate, selectable, role, title, children }) => (
+    <span
+      role={role}
+      title={title}
+      data-tone={tone}
+      data-size={size}
+      data-mono={mono ? "" : undefined}
+      data-truncate={truncate ? "" : undefined}
+      data-selectable={selectable ? "" : undefined}
+    >
+      {children}
+    </span>
+  ),
   Stack: ({ children }) => <div>{children}</div>,
   Row: ({ children }) => <div>{children}</div>,
   tokens: {
@@ -79,15 +87,20 @@ export const fakeUi: SafelightAPI["ui"] = {
     white: "var(--color-white)",
     fontMono: "var(--font-mono)",
     fontCode: "var(--font-code)",
+    text2xs: "var(--sl-text-2xs)",
+    textXs: "var(--sl-text-xs)",
+    textSm: "var(--sl-text-sm)",
+    headingCase: "var(--sl-heading-case)",
+    headingTracking: "var(--sl-heading-tracking)",
+    shadowMenu: "var(--shadow-menu)",
+    shadowOverlay: "var(--shadow-overlay)",
+    scrim: "var(--color-scrim)",
+    warning: "var(--color-warning)",
+    danger: "var(--color-danger)",
+    rowSelected: "var(--sl-row-selected)",
   },
   confirmDialog: async ({ title }) => {
     confirmed.titles.push(title);
     return confirmed.answer;
   },
-  alertDialog: async () => {},
-  onEscape: () => () => {},
-  notify: () => ({ update() {}, close() {} }),
-  LoadingDots: ({ label }) => <span>{label}...</span>,
-  Skeleton: ({ style }) => <span style={style} />,
-  useDelayedFlag: (active) => active,
 };

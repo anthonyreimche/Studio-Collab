@@ -8,7 +8,7 @@ type Mode = "create" | "join";
 type Way = "folder" | "relay";
 
 export function Setup() {
-  const { Button, Field, SegmentedControl, Stack, TextInput } = ui;
+  const { Button, Field, SegmentedControl, Stack, Text, TextInput } = ui;
   const [mode, setMode] = React.useState<Mode>("create");
   const [way, setWay] = React.useState<Way>("folder");
   const [code, setCode] = React.useState("");
@@ -56,8 +56,14 @@ export function Setup() {
         ]}
       />
       {mode === "join" && (
-        <Field label="Room code" hint="Ask whoever made the room for its code.">
-          <TextInput value={code} onChange={setCode} placeholder="slc1-…" aria-label="Room code" />
+        <Field label="Room code">
+          <TextInput
+            value={code}
+            onChange={setCode}
+            placeholder="slc1-…"
+            aria-label="Room code"
+            title="Ask whoever made the room for its code."
+          />
         </Field>
       )}
       <Field label="Shared through">
@@ -71,19 +77,17 @@ export function Setup() {
         />
       </Field>
       {way === "folder" ? (
-        <Field
-          label="Folder"
-          hint="A folder Google Drive, OneDrive, Dropbox, Syncthing or your NAS keeps the same on every computer. Everyone picks their own copy of it. It keeps the room's record; teammates also connect directly, so changes usually arrive at once."
-        >
-          <Button full onClick={() => void run(async () => setFolder((await session.pickFolder()) ?? folder))}>
+        <Field label="Folder">
+          <Button
+            full
+            title="A folder Google Drive, OneDrive, Dropbox, Syncthing or your NAS keeps the same on every computer. Everyone picks their own copy of it. It keeps the room's record; teammates also connect directly, so changes usually arrive at once."
+            onClick={() => void run(async () => setFolder((await session.pickFolder()) ?? folder))}
+          >
             {folder ? folder.label : "Choose folder…"}
           </Button>
         </Field>
       ) : (
-        <Field
-          label="Relay address"
-          hint="The relay your studio runs (see the extension's README). Changes arrive within a second or two."
-        >
+        <Field label="Relay address">
           <Stack gap={6}>
             <TextInput
               value={relay}
@@ -93,6 +97,7 @@ export function Setup() {
               }}
               placeholder="https://relay.your-studio.com"
               aria-label="Relay address"
+              title="The relay your studio runs (see the extension's README). Changes arrive within a second or two."
             />
             <Button
               disabled={!relayUrl || busy}
@@ -105,7 +110,7 @@ export function Setup() {
               {relayAllowed ? "Address allowed" : "Allow address"}
             </Button>
             {relay && !relayUrl && (
-              <span style={{ fontSize: 10, color: ui.tokens.labelRed }}>The address must start with https://</span>
+              <Text size="xs" tone="danger">The address must start with https://</Text>
             )}
           </Stack>
         </Field>
@@ -118,7 +123,7 @@ export function Setup() {
       >
         {mode === "create" ? "Create room" : "Join room"}
       </Button>
-      {problem && <span style={{ fontSize: 11, color: ui.tokens.labelRed }}>{problem}</span>}
+      {problem && <Text tone="danger">{problem}</Text>}
     </Stack>
   );
 }

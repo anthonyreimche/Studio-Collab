@@ -139,6 +139,11 @@ export class RoomState {
     return this.entities.get(entity)?.get(field)?.v;
   }
 
+  /** The stamp the field's value was written with. */
+  stamp(entity: string, field: string): ChangeStamp | undefined {
+    return this.entities.get(entity)?.get(field)?.s;
+  }
+
   has(entity: string, field: string): boolean {
     return this.entities.get(entity)?.has(field) ?? false;
   }

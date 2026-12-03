@@ -5,7 +5,7 @@ import { activity } from "./format";
 import { useSessionView } from "./CollabPanel";
 
 export function PresenceBar() {
-  const { tokens } = ui;
+  const { Text, tokens } = ui;
   const view = useSessionView();
   const here = (view.engine?.members ?? []).filter((m) => m.fresh);
   if (view.phase !== "running" || here.length === 0) return null;
@@ -15,8 +15,6 @@ export function PresenceBar() {
         display: "flex",
         gap: 14,
         padding: "3px 10px",
-        fontSize: 11,
-        color: tokens.textSecondary,
         borderBottom: `1px solid ${tokens.borderSubtle}`,
         overflow: "hidden",
         whiteSpace: "nowrap",
@@ -25,11 +23,11 @@ export function PresenceBar() {
       {here.map((m) => (
         <span key={m.id} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
           <span style={{ width: 6, height: 6, borderRadius: 3, background: m.editing ? tokens.labelYellow : tokens.labelGreen }} />
-          <span style={{ color: tokens.textPrimary }}>{m.name}</span>
+          <Text>{m.name}</Text>
           {m.photo && (
-            <span>
+            <Text tone="secondary">
               {activity(m.module, m.editing, m.role)} {session.photoNameFor(m.photo)}
-            </span>
+            </Text>
           )}
         </span>
       ))}

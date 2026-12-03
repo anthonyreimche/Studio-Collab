@@ -110,6 +110,23 @@ describe("CollabSession over a shared folder", () => {
     expect(ana.filter.test).toBeNull();
   });
 
+  it("stops showing a team collection a teammate deleted", async () => {
+    const ana = rig("Ana");
+    const code = await ana.session.createRoom(FOLDER);
+    const ben = rig("Ben");
+    await ben.session.joinRoom(code, FOLDER);
+    const id = ana.session.createCollection("Client picks");
+    if (!id) throw new Error("no collection");
+    ana.session.setInCollection(["2"], id, true);
+    await until(() => ben.session.getView().collections.length === 1);
+    ana.session.setFilter({ stage: "", collection: id, hideOthersEditing: false });
+    expect(ana.filter.test?.("1")).toBe(false);
+    ben.session.deleteCollection(id);
+    await until(() => ana.session.getView().collections.length === 0);
+    await until(() => ana.session.getView().filter.collection === "");
+    expect(ana.filter.test).toBeNull();
+  });
+
   it("keeps the room code in the keychain where there is one, not in the settings", async () => {
     const kept = new Map<string, string>();
     const made = portsRig("Ana", shared);
@@ -140,5 +157,20 @@ describe("CollabSession over a shared folder", () => {
     await ana.session.leaveRoom();
     expect(ana.session.getView()).toMatchObject({ room: null, phase: "idle" });
     expect(ana.settings.get("room")).toBeNull();
+  });
+
+  it("doesn't take the person's own develop edit for a teammate's", async () => {
+    const stored = new Set<(photoId: string) => void>();
+    const made = portsRig("Ana", shared);
+    made.ports.onEditStored = (cb) => (stored.add(cb), () => void stored.delete(cb));
+    const session = new CollabSession(made.ports);
+    sessions.push(session);
+    session.start();
+    await session.createRoom(FOLDER);
+    made.catalog.editing = "1";
+    made.catalog.edit("1", { exposure: 0.5 });
+    stored.forEach((cb) => cb("1"));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(session.photoInfo("1")?.waitingEdit).toBe(false);
   });
 });
