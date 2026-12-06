@@ -1,14 +1,19 @@
 // The Studio Collab panel: who you are, then either room setup or the room:
-// its status, the people in it, the photo you are on, team collections and
-// the grid filter.
+// its status, the people in it, the photo you are on (its stage, who it is
+// sent to, its review notes), the activity feed, team collections, shared
+// branches and the grid filter.
 
 import { React, session, ui } from "../rt";
 import { ROLES } from "../sync/payload";
 import { STAGES, isStage, type Stage } from "../sync/catalog-sync";
 import type { SessionView } from "../app/session";
 import { Setup } from "./Setup";
-import { ROLE_LABELS, STAGE_LABELS, activity, ago, ahead, linkLabel } from "./format";
+import { ROLE_LABELS, STAGE_LABELS, TASK_LABELS, activity, ago, ahead, linkLabel, linkTitle } from "./format";
 import { turnAddress } from "../settings";
+import { TASKS, isTask, type Task } from "../sync/assign";
+import { ActivitySection } from "./Activity";
+import { BranchesSection } from "./Branches";
+import { NotesSection } from "./Notes";
 
 export function useSessionView(): SessionView {
   return React.useSyncExternalStore(session.subscribe, session.getView);
@@ -222,7 +227,7 @@ function People({ view, now }: { view: SessionView; now: number }) {
                 />
               </div>
               <span style={{ flex: "none" }}>
-                <Text size="xs" tone={m.link === "direct" ? "success" : "muted"}>
+                <Text size="xs" tone={m.link === "direct" ? "success" : "muted"} title={linkTitle(m)}>
                   {linkLabel(m)}
                 </Text>
               </span>
@@ -231,6 +236,42 @@ function People({ view, now }: { view: SessionView; now: number }) {
         </Stack>
       )}
     </Section>
+  );
+}
+
+/** "Send to Ben for editing": the assignee and the stage on the selection. */
+function SendTo({ view, ids }: { view: SessionView; ids: string[] }) {
+  const { Button, Row, Select } = ui;
+  const [to, setTo] = React.useState("");
+  const [task, setTask] = React.useState<Task>("editing");
+  const who = view.team.some((t) => t.id === to) ? to : "";
+  return (
+    <Row gap={4}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Select
+          value={who}
+          onChange={setTo}
+          options={[{ value: "", label: "Nobody" }, ...view.team.map((t) => ({ value: t.id, label: t.name }))]}
+          ariaLabel="Send to"
+        />
+      </div>
+      <div style={{ width: 92 }}>
+        <Select
+          value={task}
+          onChange={(v) => isTask(v) && setTask(v)}
+          options={TASKS.map((t) => ({ value: t, label: TASK_LABELS[t] }))}
+          ariaLabel="For"
+        />
+      </div>
+      <Button
+        size="sm"
+        disabled={ids.length === 0}
+        title={who ? "Assign the selected photos and set their stage to match" : "Take the selected photos off everyone's list"}
+        onClick={() => session.assign(ids, who, who ? task : null)}
+      >
+        Send
+      </Button>
+    </Row>
   );
 }
 
@@ -252,6 +293,8 @@ function ThisPhoto({ view }: { view: SessionView }) {
           }}
           options={STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s] }))}
         />
+        {info.assignee && <Text size="xs" tone="secondary">Assigned to {info.assigneeName}</Text>}
+        <SendTo view={view} ids={ids} />
         {info.editedBy.length > 0 && (
           <Text size="xs" tone="warning">Being edited by {info.editedBy.join(", ")}</Text>
         )}
@@ -391,6 +434,11 @@ function Filter({ view }: { view: SessionView }) {
           ariaLabel="Show photos at stage"
         />
         <Toggle
+          checked={view.filter.assignedToMe}
+          onChange={(on) => session.setFilter({ ...view.filter, assignedToMe: on })}
+          label="Assigned to me"
+        />
+        <Toggle
           checked={view.filter.hideOthersEditing}
           onChange={(on) => session.setFilter({ ...view.filter, hideOthersEditing: on })}
           label="Hide photos others are editing"
@@ -406,10 +454,18 @@ function Connections({ view }: { view: SessionView }) {
   const [url, setUrl] = React.useState(saved?.url ?? "");
   const [username, setUsername] = React.useState(saved?.username ?? "");
   const [credential, setCredential] = React.useState(saved?.credential ?? "");
+  const compaction = view.engine?.compaction ? (
+    <Text size="xs" tone="warning" selectable>
+      The room's record isn't being kept small: {view.engine.compaction}
+    </Text>
+  ) : null;
   if (!view.directAvailable)
     return (
       <Section title="Connections">
-        <Text size="xs" tone="muted">Direct connections aren't available in this window.</Text>
+        <Stack gap={8}>
+          <Text size="xs" tone="muted">Direct connections aren't available in this window.</Text>
+          {compaction}
+        </Stack>
       </Section>
     );
   const turnUrl = turnAddress(url);
@@ -417,6 +473,7 @@ function Connections({ view }: { view: SessionView }) {
   return (
     <Section title="Connections">
       <Stack gap={8}>
+        {compaction}
         <Toggle
           checked={view.realtime.publicSignalling}
           onChange={(on) => session.setRealtime({ ...view.realtime, publicSignalling: on })}
@@ -518,7 +575,10 @@ export function CollabPanel() {
               <>
                 <People view={view} now={now} />
                 <ThisPhoto view={view} />
+                <NotesSection view={view} now={now} />
+                <ActivitySection now={now} />
                 <Collections view={view} />
+                <BranchesSection view={view} />
                 <Filter view={view} />
                 <Connections view={view} />
               </>

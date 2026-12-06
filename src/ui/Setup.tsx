@@ -119,6 +119,7 @@ export function Setup() {
         variant="primary"
         full
         disabled={!choice || busy || (mode === "join" && !code.trim())}
+        title="Everyone may open the same shoot folder. Each computer keeps its own catalogue and project history for it, so only the photos are shared and the room carries the team's changes. Safelight copies what the project's catalogue holds to this computer first."
         onClick={() => void submit()}
       >
         {mode === "create" ? "Create room" : "Join room"}

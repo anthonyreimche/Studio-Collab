@@ -117,7 +117,7 @@ describe("RoomState", () => {
 
   it("reports the fields each op changed, for the catalogue to take on", () => {
     const s = new RoomState();
-    expect(s.apply(op("ana", 1, 100, [[P, "rating", 2]]))).toEqual([{ entity: P, field: "rating", value: 2 }]);
+    expect(s.apply(op("ana", 1, 100, [[P, "rating", 2]]))).toEqual([{ entity: P, field: "rating", value: 2, by: "ana" }]);
     expect(s.apply(op("ben", 1, 50, [[P, "rating", 5]]))).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("RoomState", () => {
     const theirs = stateOf([op("ana", 1, 100, [[P, "rating", 2], [P, "label", "red"]])]);
     const mine = stateOf([op("ben", 1, 150, [[P, "rating", 5]])]);
     const applied = mine.applySnapshot({ v: 1, kind: "state", by: "ana", regs: theirs.registers(), fp: { [P]: "x" } });
-    expect(applied).toEqual([{ entity: P, field: "label", value: "red" }]);
+    expect(applied).toEqual([{ entity: P, field: "label", value: "red", by: "ana" }]);
     expect(mine.value(P, "rating")).toBe(5);
     expect(mine.fingerprints.get(P)).toBe("x");
   });

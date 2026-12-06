@@ -23,9 +23,30 @@ export interface Presence {
   /** The member's wall clock when it was sent. */
   wall: number;
   app: string;
+  /** Each member's ops it has taken, by count: every one up to it. Absent
+   *  from 1.0 members. A shared folder's log is compacted only once every
+   *  member has taken all of it. */
+  seen?: Record<string, number>;
+  /** The last presence, sent as the member leaves the room or quits. */
+  left?: boolean;
+  /** How often the member sends its presence, in ms. Absent from 1.0
+   *  members, who send it every 30 s through a shared folder. */
+  every?: number;
 }
 
-export type Payload = Op | Presence | StateSnapshot;
+/** Something for one member only, such as a part of a project-history pack:
+ *  carried by a direct connection where there is one, else left for that
+ *  member in the shared folder or passed on by the relay, never kept in the
+ *  room's record. */
+export interface Parcel {
+  v: 1;
+  kind: "parcel";
+  by: string;
+  to: string;
+  body: FieldValue;
+}
+
+export type Payload = Op | Presence | StateSnapshot | Parcel;
 
 const ENTITY = /^[pc]:./;
 const MAX_TEXT = 512;
@@ -65,15 +86,36 @@ function readFingerprints(v: unknown): Record<string, string> {
   return fp;
 }
 
+function readSeen(v: unknown): Record<string, number> {
+  const seen: Record<string, number> = {};
+  if (isRecord(v)) for (const [by, n] of Object.entries(v)) if (by && isText(by, 64) && isCount(n)) seen[by] = n;
+  return seen;
+}
+
 function readSnapshot(v: Record<string, unknown>, by: string): StateSnapshot | null {
   if (!Array.isArray(v.regs) || !v.regs.every(isRegister)) return null;
-  return { v: 1, kind: "state", by, regs: v.regs, fp: readFingerprints(v.fp) };
+  return { v: 1, kind: "state", by, regs: v.regs, fp: readFingerprints(v.fp), seen: readSeen(v.seen) };
+}
+
+function readParcel(v: Record<string, unknown>, by: string): Parcel | null {
+  if (!isText(v.to, 64) || v.to === "" || !("body" in v) || !isFieldValue(v.body)) return null;
+  return { v: 1, kind: "parcel", by, to: v.to, body: v.body };
 }
 
 function readOp(v: Record<string, unknown>, by: string): Op | null {
   if (!isCount(v.seq) || !isStamp(v.at) || v.at[1] !== by) return null;
   if (!Array.isArray(v.ch) || !v.ch.every(isChange)) return null;
-  return { v: 1, kind: "ops", by, name: isText(v.name, 80) ? v.name : "", seq: v.seq, at: v.at, ch: v.ch, fp: readFingerprints(v.fp) };
+  return {
+    v: 1,
+    kind: "ops",
+    by,
+    name: isText(v.name, 80) ? v.name : "",
+    seq: v.seq,
+    at: v.at,
+    ch: v.ch,
+    fp: readFingerprints(v.fp),
+    ...(v.quiet === true ? { quiet: true } : {}),
+  };
 }
 
 function readPresence(v: Record<string, unknown>, by: string): Presence | null {
@@ -89,6 +131,9 @@ function readPresence(v: Record<string, unknown>, by: string): Presence | null {
     editing: v.editing === true,
     wall: v.wall,
     app: isText(v.app, 32) ? v.app : "",
+    seen: readSeen(v.seen),
+    ...(v.left === true ? { left: true } : {}),
+    ...(typeof v.every === "number" && Number.isInteger(v.every) && v.every >= 1000 && v.every <= 600_000 ? { every: v.every } : {}),
   };
 }
 
@@ -97,5 +142,6 @@ export function readPayload(value: unknown): Payload | null {
   if (value.kind === "ops") return readOp(value, value.by);
   if (value.kind === "presence") return readPresence(value, value.by);
   if (value.kind === "state") return readSnapshot(value, value.by);
+  if (value.kind === "parcel") return readParcel(value, value.by);
   return null;
 }

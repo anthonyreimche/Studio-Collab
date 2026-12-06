@@ -9,9 +9,11 @@
 // address gathered (no trickling), because a tracker passes one message each
 // way. The channel's encryption (DTLS) is keyed by fingerprints inside the
 // sealed descriptions, so only a member holding the room code can be on the
-// other end.
+// other end. Parcels for one teammate go down that teammate's channel alone,
+// waiting while its send buffer is full rather than overfilling it.
 
 import type { Room } from "../crypto/room";
+import type { ParcelEntries } from "../transport/types";
 import { openSignal, sealSignal, type Signal } from "./signal";
 
 export interface SessionDescriptionLike {
@@ -21,6 +23,8 @@ export interface SessionDescriptionLike {
 
 export interface DataChannelLike {
   readonly readyState: string;
+  /** Bytes queued to send; undefined where the channel doesn't say. */
+  readonly bufferedAmount?: number;
   send(data: string): void;
   close(): void;
   on(type: "open" | "close", listener: () => void): void;
@@ -55,7 +59,9 @@ export const PUBLIC_STUN: IceServer[] = [
 export type CreatePeer = (config: { iceServers: IceServer[] }) => PeerConnectionLike;
 
 export interface PeerLink {
-  state: "connecting" | "open";
+  /** "failed" once a try timed out or broke, until one opens: a retry
+   *  meanwhile stays "failed", so what the panel shows doesn't flip. */
+  state: "connecting" | "open" | "failed";
   /** Round trip over the channel, in ms; null until measured. */
   rttMs: number | null;
 }
@@ -69,6 +75,7 @@ export interface MeshOptions {
   iceServers: IceServer[];
   onEntries(entries: string[], from: string): void;
   onPresence(data: string, from: string): void;
+  onParcel?(data: string, from: string): void;
   onChange?(): void;
   now?: () => number;
   helloEveryMs?: number;
@@ -88,7 +95,16 @@ interface Peer {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-type Frame = { t: "e"; d: string[] } | { t: "p"; d: string } | { t: "ping"; n: number } | { t: "pong"; n: number };
+type Frame =
+  | { t: "e"; d: string[] }
+  | { t: "p"; d: string }
+  | { t: "g"; d: string }
+  | { t: "ping"; n: number }
+  | { t: "pong"; n: number };
+
+/** Past this many bytes queued on a channel, a parcel waits to send more. */
+const PARCEL_BUFFER_BYTES = 1024 * 1024;
+const PARCEL_WAIT_MS = 10;
 
 function frameOf(data: unknown): Frame | null {
   if (typeof data !== "string") return null;
@@ -96,7 +112,7 @@ function frameOf(data: unknown): Frame | null {
     const v: unknown = JSON.parse(data);
     if (typeof v !== "object" || v === null || !("t" in v) || !("d" in v || "n" in v)) return null;
     if (v.t === "e" && "d" in v && Array.isArray(v.d) && v.d.every((x) => typeof x === "string")) return { t: "e", d: v.d };
-    if (v.t === "p" && "d" in v && typeof v.d === "string") return { t: "p", d: v.d };
+    if ((v.t === "p" || v.t === "g") && "d" in v && typeof v.d === "string") return { t: v.t, d: v.d };
     if ((v.t === "ping" || v.t === "pong") && "n" in v && typeof v.n === "number") return { t: v.t, n: v.n };
   } catch {
     return null;
@@ -156,9 +172,31 @@ export class PeerMesh {
     this.sendAll(JSON.stringify({ t: "p", d: data }));
   }
 
+  /** Send `entries` down member `to`'s channel, each as it is made; false,
+   *  taking none of them, where there is no open channel to it. */
+  async sendParcel(to: string, entries: ParcelEntries): Promise<boolean> {
+    const open = () => {
+      const peer = this.peers.get(to);
+      return peer?.state === "open" && peer.channel?.readyState === "open" ? peer.channel : null;
+    };
+    if (!open()) return false;
+    for await (const entry of entries) {
+      for (;;) {
+        const channel = open();
+        if (!channel) throw new Error("The direct connection closed while sending");
+        if ((channel.bufferedAmount ?? 0) <= PARCEL_BUFFER_BYTES) break;
+        await new Promise((r) => setTimeout(r, PARCEL_WAIT_MS));
+      }
+      open()?.send(JSON.stringify({ t: "g", d: entry }));
+    }
+    return true;
+  }
+
   links(): Record<string, PeerLink> {
     const out: Record<string, PeerLink> = {};
-    for (const [member, peer] of this.peers) out[member] = { state: peer.state, rttMs: peer.rttMs };
+    for (const member of this.backoff.keys()) out[member] = { state: "failed", rttMs: null };
+    for (const [member, peer] of this.peers)
+      if (peer.state === "open" || !this.backoff.has(member)) out[member] = { state: peer.state, rttMs: peer.rttMs };
     return out;
   }
 
@@ -242,6 +280,7 @@ export class PeerMesh {
       if (!frame) return;
       if (frame.t === "e") this.opts.onEntries(frame.d, peer.member);
       else if (frame.t === "p") this.opts.onPresence(frame.d, peer.member);
+      else if (frame.t === "g") this.opts.onParcel?.(frame.d, peer.member);
       else if (frame.t === "ping") channel.send(JSON.stringify({ t: "pong", n: frame.n }));
       else {
         peer.rttMs = Math.max(0, Math.round(this.now() - frame.n));

@@ -19,9 +19,16 @@ class FakeStorage {
     if (typeof keyOrBatch === "string") this.data.set(keyOrBatch, structuredClone(value));
     else for (const [k, v] of Object.entries(keyOrBatch)) this.data.set(k, structuredClone(v));
   }
-  async list({ prefix = "", start = "", limit = Infinity }: { prefix?: string; start?: string; limit?: number }) {
-    const keys = [...this.data.keys()].filter((k) => k.startsWith(prefix) && k >= start).sort().slice(0, limit);
+  async list({ prefix = "", start = "", end, limit = Infinity }: { prefix?: string; start?: string; end?: string; limit?: number }) {
+    const keys = [...this.data.keys()]
+      .filter((k) => k.startsWith(prefix) && k >= start && (end === undefined || k < end))
+      .sort()
+      .slice(0, limit);
     return new Map(keys.map((k) => [k, structuredClone(this.data.get(k))]));
+  }
+  async delete(keys: string[]) {
+    if (keys.length > 128) throw new Error("Durable Object storage deletes at most 128 keys a call");
+    for (const k of keys) this.data.delete(k);
   }
 }
 
@@ -123,6 +130,31 @@ describe("Cloudflare relay", () => {
     expect(page.entries).toEqual([{ seq: 1, data: "s1.http" }]);
   });
 
+  it("drops compacted entries from storage, many at a time, keeping the counts right", async () => {
+    const { object, storage, sockets } = fakeObject();
+    const ana = await openSocket(object, sockets, ANA);
+    const entries = Array.from({ length: 300 }, (_, i) => `s1.${i}`);
+    await object.webSocketMessage(ana, JSON.stringify({ type: "push", ref: 1, entries }));
+    await object.webSocketMessage(ana, JSON.stringify({ type: "push", ref: 2, entries: ["s1.snapshot"], snapshot: { through: 300, last: true } }));
+    expect(ana.sent).toContainEqual({ type: "ack", ref: 2, seqs: [301] });
+    expect(((await storage.get("meta")) as { count: number }).count).toBe(1);
+    expect([...storage.data.keys()].sort()).toEqual(["e:000000000301", "meta"]);
+    const again = fakeObject(storage);
+    const ben = await openSocket(again.object, again.sockets, BEN);
+    expect(ben.sent.find((m) => m.type === "entries")).toEqual({ type: "entries", entries: [{ seq: 301, data: "s1.snapshot" }], head: 301 });
+  });
+
+  it("passes a parcel to the member it is for alone", async () => {
+    const { object, sockets } = fakeObject();
+    const ana = await openSocket(object, sockets, ANA);
+    const ben = await openSocket(object, sockets, BEN);
+    const cy = await openSocket(object, sockets, "cccccccccccccccc");
+    await object.webSocketMessage(ana, JSON.stringify({ type: "parcel", to: BEN, data: "s1.part" }));
+    expect(ben.sent).toContainEqual({ type: "parcel", member: ANA, data: "s1.part" });
+    expect(cy.sent.filter((m) => m.type === "parcel")).toEqual([]);
+    expect(ana.sent.filter((m) => m.type === "parcel")).toEqual([]);
+  });
+
   it("routes a room to its object, and refuses rooms a locked relay doesn't serve", async () => {
     const asked: string[] = [];
     const env = {
@@ -135,6 +167,6 @@ describe("Cloudflare relay", () => {
     expect(await (await worker.fetch(new Request(`https://relay/v1/rooms/${ROOM}/entries`), env)).text()).toBe("from object");
     expect(asked).toEqual([ROOM]);
     expect((await worker.fetch(new Request(`https://relay/v1/rooms/${"f".repeat(32)}/entries`), env)).status).toBe(403);
-    expect(await (await worker.fetch(new Request("https://relay/v1/health"), env)).json()).toEqual({ ok: true, protocol: 1 });
+    expect(await (await worker.fetch(new Request("https://relay/v1/health"), env)).json()).toEqual({ ok: true, protocol: 2 });
   });
 });

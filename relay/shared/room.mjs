@@ -2,9 +2,14 @@
 // Durable Object, each giving it a store. The relay is a dumb, ordering
 // mailbox: it numbers the sealed entries it is handed, keeps them, hands them
 // out from a number on, and passes presence along. It can't open an entry;
-// members do all the merging.
+// members do all the merging. A member compacting the room pushes a snapshot
+// of its state, marked with its place in the stream; with the snapshot's last
+// push the relay drops every entry the snapshot stands in for, in the same
+// step, so a room near full can still be compacted.
 
-export const PROTOCOL = 1;
+/** 2 added compaction (a push's `snapshot`) and parcels addressed to one
+ *  member. */
+export const PROTOCOL = 2;
 
 export const LIMITS = {
   entryBytes: 256 * 1024,
@@ -40,6 +45,9 @@ function sameText(a, b) {
 
 const byteLength = (text) => new TextEncoder().encode(text).length;
 
+/** Entries dropped between saves of the room's counts. */
+const DROP_BATCH = 1280;
+
 /**
  * @typedef {{ tokenHash: string | null, head: number, bytes: number, count: number }} RoomMeta
  * @typedef {{ seq: number, data: string }} Entry
@@ -48,6 +56,7 @@ const byteLength = (text) => new TextEncoder().encode(text).length;
  *   saveMeta(meta: RoomMeta): Promise<void>,
  *   append(entries: Entry[], meta: RoomMeta): Promise<void>,
  *   range(after: number, limit: number): Promise<Entry[]>,
+ *   drop(through: number, limit: number): Promise<{ bytes: number, count: number, more: boolean }>,
  * }} RoomStore
  */
 
@@ -102,10 +111,17 @@ export class Room {
     });
   }
 
-  /** Number and keep `entries`. Resolves with their numbers, or an error code. */
-  push(entries) {
+  /** Number and keep `entries`. Resolves with their numbers, or an error code.
+   *  A compaction's pushes carry `snapshot: { through, last }`: they may take
+   *  the room past its limits (up to twice them), since with the last one
+   *  every entry up to `through` is dropped.
+   * @param {unknown} entries
+   * @param {{ through: number, last?: boolean } | null} [snapshot] */
+  push(entries, snapshot = null) {
     return this.serial(async () => {
       if (!Array.isArray(entries) || entries.length === 0 || entries.length > LIMITS.pushEntries)
+        return { error: "bad-request" };
+      if (snapshot !== null && (typeof snapshot !== "object" || !Number.isInteger(snapshot.through) || snapshot.through < 0))
         return { error: "bad-request" };
       let bytes = 0;
       for (const data of entries) {
@@ -115,15 +131,32 @@ export class Room {
         bytes += size;
       }
       const meta = await this.loaded();
-      if (meta.bytes + bytes > LIMITS.roomBytes || meta.count + entries.length > LIMITS.roomEntries)
+      if (snapshot && snapshot.through > meta.head) return { error: "bad-request" };
+      const room = snapshot ? 2 : 1;
+      if (meta.bytes + bytes > LIMITS.roomBytes * room || meta.count + entries.length > LIMITS.roomEntries * room)
         return { error: "room-full" };
       const kept = entries.map((data, i) => ({ seq: meta.head + 1 + i, data }));
       const next = { ...meta, head: meta.head + entries.length, bytes: meta.bytes + bytes, count: meta.count + entries.length };
       await this.store.append(kept, next);
       this.meta = next;
+      if (snapshot?.last === true && snapshot.through > 0) await this.dropThrough(snapshot.through);
       for (const wake of [...this.waiters]) wake();
       return { seqs: kept.map((e) => e.seq), head: next.head, entries: kept };
     });
+  }
+
+  /** Drop every entry numbered up to `through`, a batch at a time, keeping the
+   *  room's counts right after each batch. Numbering goes on as it was, so a
+   *  member's place in the stream stays good. */
+  async dropThrough(through) {
+    for (;;) {
+      const dropped = await this.store.drop(through, DROP_BATCH);
+      const meta = await this.loaded();
+      const next = { ...meta, bytes: Math.max(0, meta.bytes - dropped.bytes), count: Math.max(0, meta.count - dropped.count) };
+      await this.store.saveMeta(next);
+      this.meta = next;
+      if (!dropped.more) return;
+    }
   }
 
   /** Up to a page of entries numbered past `after`. */
@@ -170,7 +203,8 @@ export class Room {
   }
 }
 
-/** A store in memory, which `onAppend` may also write somewhere lasting. */
+/** A store in memory, which `onAppend` and `onDrop` may also write somewhere
+ *  lasting. */
 export function memoryStore(initial = null, entries = [], hooks = {}) {
   let meta = initial;
   const kept = [...entries];
@@ -196,6 +230,14 @@ export function memoryStore(initial = null, entries = [], hooks = {}) {
         else hi = mid;
       }
       return kept.slice(lo, lo + limit);
+    },
+    async drop(through) {
+      let count = 0;
+      let bytes = 0;
+      while (count < kept.length && kept[count].seq <= through) bytes += byteLength(kept[count++].data);
+      kept.splice(0, count);
+      if (count) await hooks.onDrop?.([...kept], meta);
+      return { bytes, count, more: false };
     },
   };
 }

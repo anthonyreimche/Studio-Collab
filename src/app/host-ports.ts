@@ -7,7 +7,7 @@ import { handleFolder } from "../transport/folder-like";
 import { adaptPeer } from "../realtime/rtc-adapter";
 import type { AppPorts, Whereabouts } from "./ports";
 
-export const APP_VERSION = "1.0.2";
+export const APP_VERSION = "1.1.0";
 const FILTER_ID = `${EXTENSION_ID}.filter`;
 const FOLDER_PICKER_ID = `${EXTENSION_ID}-room`;
 
@@ -53,7 +53,12 @@ export function hostPorts(api: SafelightAPI, editStored: Set<(photoId: string) =
       removeKeyword: (id, keyword) => useCatalogStore.getState().removeKeyword(id, keyword),
       getEditState: (id) => api.catalog.getEditState(id),
       putEditState: (state) => api.catalog.putEditState(state),
+      getLook: (id) => api.catalog.getLook(id),
       editingPhotoId: () => whereabouts().developPhotoId,
+      editedAt: (id) => api.catalog.editedAt(id),
+      groupUndo: (label, run) => api.catalog.groupUndo(label, run),
+      bagDefault: (key) => api.params.get(key)?.default,
+      isComputed: (key) => api.params.get(key)?.computed === true,
     },
     whereabouts,
     onWhereaboutsChange: (cb) => {
@@ -116,7 +121,26 @@ export function hostPorts(api: SafelightAPI, editStored: Set<(photoId: string) =
         reads: [],
       }),
     copyText: (text) => navigator.clipboard.writeText(text),
+    git: api.git ?? null,
+    selectPhotos: (ids) => {
+      const catalog = useCatalogStore.getState();
+      catalog.selectAll(ids);
+      catalog.setActivePhoto(ids[0] ?? null);
+    },
+    openPhoto: (id) => {
+      const catalog = useCatalogStore.getState();
+      catalog.select(id);
+      catalog.setActivePhoto(id);
+    },
+    keepOnThisComputer: () => api.project.keepOnThisComputer(),
+    personName: () => api.stores.useSettings.getState().personName,
+    setPersonName: (name) => api.appSettings.update({ personName: name }),
+    notify: (message) => void api.ui.notify({ message, tone: "info", project: true }),
     appVersion: APP_VERSION,
     isMainWindow: api.navigation.ownModule() === null,
+    onWindowClose: (cb) => {
+      window.addEventListener("beforeunload", cb);
+      return () => window.removeEventListener("beforeunload", cb);
+    },
   };
 }

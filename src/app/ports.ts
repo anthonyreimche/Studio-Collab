@@ -7,6 +7,7 @@ import type { LocalStore } from "../sync/local-store";
 import type { FolderLike } from "../transport/folder-like";
 import type { RelayRequest, SocketLike } from "../transport/relay";
 import type { CreatePeer, IceServer } from "../realtime/mesh";
+import type { GitPort } from "../git/branches";
 
 export type SocketAccess = "allowed" | "after-restart" | "not-allowed";
 
@@ -63,8 +64,27 @@ export interface AppPorts {
   /** Show only photos `test` passes in the grid; null shows every photo. */
   setGridFilter(test: ((photoId: string) => boolean) | null): void;
   copyText(text: string): Promise<void>;
+  /** The open project's history (api.git), where this window and extension
+   *  may use it; null otherwise. */
+  git: GitPort | null;
+  /** Select the photo and make it the active one. */
+  openPhoto(photoId: string): void;
+  /** Select these photos, the first active. */
+  selectPhotos(photoIds: string[]): void;
+  /** Tell the person something without stopping them (api.ui.notify). */
+  notify?(message: string): void;
+  /** Keep the open project's catalogue, history and previews on this computer
+   *  (api.project.keepOnThisComputer): true once kept, false where Safelight
+   *  can't (no data folder of its own); rejects when the copy fails. */
+  keepOnThisComputer(): Promise<boolean>;
+  /** Preferences ▸ Your name, which project history commits record. */
+  personName(): string;
+  setPersonName(name: string): void;
   appVersion: string;
   isMainWindow: boolean;
+  /** The window is closing, the app quitting with it: only what starts at
+   *  once gets out. */
+  onWindowClose?(cb: () => void): () => void;
   /** How often the shared folder is read, in ms; the transport's own when unset. */
   folderPollMs?: number;
   /** STUN servers in place of the public ones (tests use none). */

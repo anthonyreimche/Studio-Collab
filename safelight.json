@@ -1,8 +1,8 @@
 {
   "id": "studio-collab",
   "name": "Studio Collab",
-  "version": "1.0.2",
-  "description": "Work on one shoot as a team: ratings, flags, colour labels, keywords, develop edits, team collections, stages and who is on which photo. Teammates connect directly, so changes arrive within a second; a shared folder your studio already syncs (Google Drive, OneDrive, Dropbox, Syncthing, a NAS) or a relay you host yourself keeps the record and catches up whoever was away. End-to-end encrypted with a room code; no server of anyone else to pay for.",
+  "version": "1.1.0",
+  "description": "Work on one shoot as a team: ratings, flags, colour labels, keywords, develop edits, team collections, stages, who each photo is assigned to, review notes pinned to the photo, a feed of who changed what, and project-history branches to try and merge. Teammates connect directly, so changes arrive within a second; a shared folder your studio already syncs (Google Drive, OneDrive, Dropbox, Syncthing, a NAS) or a relay you host yourself keeps the record and catches up whoever was away. End-to-end encrypted with a room code; no server of anyone else to pay for.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",
   "license": "GPL-3.0-or-later",
@@ -21,10 +21,14 @@
     "dropbox",
     "nas",
     "presence",
-    "culling"
+    "culling",
+    "review",
+    "notes",
+    "assign",
+    "branches"
   ],
   "repository": "anthonyreimche/Studio-Collab",
-  "minAppVersion": "3.2.9",
+  "minAppVersion": "3.2.10",
   "permissions": {
     "network": [
       "wss://relay.damus.io",
@@ -35,6 +39,7 @@
     ],
     "userOrigins": true,
     "userSockets": true,
-    "reason": "Teammates connect to each other directly. To find each other they leave sealed, unreadable notes on public Nostr relays and WebTorrent trackers (you can turn this off in the panel). It also connects to the relay address your studio enters, after you allow it."
+    "reason": "Teammates connect to each other directly. To find each other they leave sealed, unreadable notes on public Nostr relays and WebTorrent trackers (you can turn this off in the panel). It also connects to the relay address your studio enters, after you allow it, and reads and writes the project history to carry the branches teammates share.",
+    "git": true
   }
 }

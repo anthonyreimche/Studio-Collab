@@ -58,11 +58,11 @@ describe("CollabSession over a shared folder", () => {
     await until(() => ana.catalog.get("2").flag === "reject");
     await until(() => ana.session.getView().engine?.members.some((m) => m.name === "Ben") ?? false);
 
-    const room = readdirSync(join(shared, "studio-collab"))[0];
-    const members = readdirSync(join(shared, "studio-collab", room, "members"));
+    const room = readdirSync(join(shared, ".studio-collab"))[0];
+    const members = readdirSync(join(shared, ".studio-collab", room, "members"));
     expect(members).toHaveLength(2);
     for (const m of members) {
-      const log = readFileSync(join(shared, "studio-collab", room, "members", m, "ops-000001.log"), "utf8");
+      const log = readFileSync(join(shared, ".studio-collab", room, "members", m, "ops-000001.log"), "utf8");
       expect(log).not.toMatch(/first dance|IMG_0001|Ana|Ben/);
     }
   });
@@ -85,6 +85,24 @@ describe("CollabSession over a shared folder", () => {
     await until(() => ana.session.getView().phase === "running");
   });
 
+  it("says what the team changed while the room's project was away, once it is back", async () => {
+    const ana = rig("Ana");
+    const code = await ana.session.createRoom(FOLDER);
+    const ben = rig("Ben");
+    await ben.session.joinRoom(code, FOLDER);
+    ben.project.key = "/shoots/other";
+    ben.project.fire();
+    await until(() => ben.session.getView().phase === "other-project");
+    ana.catalog.change("1", { rating: 5 });
+    ana.catalog.change("2", { flag: "pick" });
+    await new Promise((r) => setTimeout(r, 400));
+    ben.project.key = "/shoots/wedding";
+    ben.project.fire();
+    await until(() => ben.notices.length > 0);
+    expect(ben.notices).toEqual(["Caught up: Ana changed 2 photos while you were away."]);
+    expect(ana.notices).toEqual([]);
+  }, 15_000);
+
   it("says why when the folder isn't there", async () => {
     const code = await rig("Cy").session.createRoom(FOLDER);
     const ana = rig("Ana");
@@ -100,13 +118,13 @@ describe("CollabSession over a shared folder", () => {
     if (!id) throw new Error("no collection");
     ana.session.setInCollection(["2"], id, true);
     await until(() => ana.session.getView().collections.length === 1);
-    ana.session.setFilter({ stage: "edited", collection: "", hideOthersEditing: false });
+    ana.session.setFilter({ stage: "edited", collection: "", hideOthersEditing: false, assignedToMe: false });
     expect(ana.filter.test?.("1")).toBe(true);
     expect(ana.filter.test?.("2")).toBe(false);
-    ana.session.setFilter({ stage: "", collection: id, hideOthersEditing: false });
+    ana.session.setFilter({ stage: "", collection: id, hideOthersEditing: false, assignedToMe: false });
     expect(ana.filter.test?.("1")).toBe(false);
     expect(ana.filter.test?.("2")).toBe(true);
-    ana.session.setFilter({ stage: "", collection: "", hideOthersEditing: false });
+    ana.session.setFilter({ stage: "", collection: "", hideOthersEditing: false, assignedToMe: false });
     expect(ana.filter.test).toBeNull();
   });
 
@@ -119,7 +137,7 @@ describe("CollabSession over a shared folder", () => {
     if (!id) throw new Error("no collection");
     ana.session.setInCollection(["2"], id, true);
     await until(() => ben.session.getView().collections.length === 1);
-    ana.session.setFilter({ stage: "", collection: id, hideOthersEditing: false });
+    ana.session.setFilter({ stage: "", collection: id, hideOthersEditing: false, assignedToMe: false });
     expect(ana.filter.test?.("1")).toBe(false);
     ben.session.deleteCollection(id);
     await until(() => ana.session.getView().collections.length === 0);

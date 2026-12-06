@@ -5,6 +5,9 @@
 
 export type TransportPhase = "connecting" | "live" | "offline" | "problem";
 
+/** Sealed parcel entries, as a list or made one at a time. */
+export type ParcelEntries = Iterable<string> | AsyncIterable<string>;
+
 export interface TransportStatus {
   phase: TransportPhase;
   /** What went wrong, in the transport's words, for "offline" and "problem". */
@@ -29,11 +32,14 @@ export interface TransportSink {
   signal?(data: string, origin?: string): void;
   /** The direct connections changed (see CollabTransport.links). */
   linksChanged?(): void;
+  /** Sealed parcels for this member (CollabTransport.sendParcel). */
+  parcel?(batch: ReceivedEntry[]): void;
 }
 
 /** A direct connection to one teammate (realtime/mesh.ts). */
 export interface TransportLink {
-  state: "connecting" | "open";
+  /** "failed": tried and not made, tried again now and then. */
+  state: "connecting" | "open" | "failed";
   rttMs: number | null;
 }
 
@@ -47,9 +53,30 @@ export interface CollabTransport {
    *  aren't, and the engine sends them again later. */
   publish(entries: string[]): Promise<void>;
   publishPresence(entry: string): Promise<void>;
+  /** The window is closing: start writing this last presence now, ahead of
+   *  anything still queued, and let nothing queued write over it. Where a
+   *  medium has none, publishPresence is called without waiting. */
+  farewell?(entry: string): void;
   /** Carry a sealed signal to the others, where the medium can. */
   publishSignal?(blob: string): Promise<void>;
   /** The direct connections to teammates, by member id, where there are any. */
   links?(): Record<string, TransportLink>;
+  /** Carry sealed parcels to member `to` alone, without keeping them in the
+   *  room's record: down a direct connection where there is one, else the
+   *  medium's own way. `entries` is taken as it is made, so a big parcel is
+   *  never held whole; `tag` names it for forgetParcel. Rejects where there is
+   *  no way to that member now. */
+  sendParcel?(to: string, entries: ParcelEntries, tag?: string): Promise<void>;
+  /** Drop a parcel the medium still keeps for `to` once it has arrived. */
+  forgetParcel?(to: string, tag: string): Promise<void>;
+  /** What a compaction's snapshot covers: "room", the whole merged state,
+   *  for a medium every member reads one record of (a relay); "own", the
+   *  registers this member wrote last, for a medium where each member keeps
+   *  its own log (a shared folder). */
+  readonly compaction?: "room" | "own";
+  /** Keep the sealed snapshot `entries` and drop what they stand in for: with
+   *  "room", every entry up to `through` (the engine's place in the stream
+   *  when the snapshot was made); with "own", this member's own older log. */
+  compact?(entries: string[], through: number): Promise<void>;
   stop(): Promise<void>;
 }

@@ -6,10 +6,10 @@
 // Serve it behind HTTPS (a reverse proxy such as Caddy or nginx, or a tunnel):
 // Safelight reaches a relay only at an https:// and wss:// address. Rooms are
 // kept in memory and appended to DATA_DIR/<roomId>.jsonl, which is read back
-// at the next start.
+// at the next start; a compaction writes the file afresh with what is left.
 
 import { createReadStream, mkdirSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+import { appendFile, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -61,9 +61,16 @@ export function createRelayServer({ dataDir = null, allowedRooms = "", now = Dat
         const file = dataDir ? join(dataDir, `${roomId}.jsonl`) : null;
         const saved = file ? await readRoomFile(file) : { meta: null, entries: [] };
         const write = (records) => (file ? appendFile(file, records.map((r) => `${JSON.stringify(r)}\n`).join("")) : undefined);
+        const rewrite = async (kept, meta) => {
+          if (!file) return;
+          const records = [...kept.map((e) => ({ e: [e.seq, e.data] })), ...(meta ? [{ m: meta }] : [])];
+          await writeFile(`${file}.tmp`, records.map((r) => `${JSON.stringify(r)}\n`).join(""));
+          await rename(`${file}.tmp`, file);
+        };
         const store = memoryStore(saved.meta, saved.entries, {
           onMeta: (meta) => write([{ m: meta }]),
           onAppend: (list, meta) => write([...list.map((e) => ({ e: [e.seq, e.data] })), { m: meta }]),
+          onDrop: rewrite,
         });
         return { room: new Room(store, now), sockets: new Set() };
       })();
@@ -73,9 +80,10 @@ export function createRelayServer({ dataDir = null, allowedRooms = "", now = Dat
   }
 
   function broadcast(entry, items) {
-    for (const { message, except } of items ?? []) {
+    for (const { message, except, to } of items ?? []) {
       const text = JSON.stringify(message);
-      for (const s of entry.sockets) if (s.session.authed && s.session.member !== except) s.conn.send(text);
+      for (const s of entry.sockets)
+        if (s.session.authed && s.session.member !== except && (to === undefined || s.session.member === to)) s.conn.send(text);
     }
   }
 

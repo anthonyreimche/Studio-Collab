@@ -19,8 +19,8 @@ import { RTCPeerConnection } from "node-datachannel/polyfill";
 import { adaptPeer } from "../src/realtime/rtc-adapter";
 import type { CreatePeer } from "../src/realtime/mesh";
 import type { AppPorts } from "../src/app/ports";
-import { linkLabel } from "../src/ui/format";
-import { confirmed, fakeUi } from "./support/fake-ui";
+import { ago, linkLabel, linkTitle } from "../src/ui/format";
+import { confirmed, fakeHost, fakeUi } from "./support/fake-ui";
 import { portsRig, publicSockets } from "./support/ports";
 
 afterAll(() => nodeDataChannel.cleanup());
@@ -57,9 +57,13 @@ function start(name: string, createPeer: CreatePeer | null = null, onEditStored?
 describe("CollabPanel", () => {
   it("makes a room in a shared folder and shows it", async () => {
     const ana = start("Ana");
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     expect(screen.getByRole("button", { name: "Create room" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Create room" }).getAttribute("title")).toMatch(
+      /each computer keeps its own catalogue and project history/i,
+    );
+    expect(screen.queryByText(/its own catalogue/)).toBeNull();
     expect(screen.queryByText(/keeps the same on every computer/)).toBeNull();
     expect(screen.getByRole("button", { name: "Choose folder…" }).getAttribute("title")).toMatch(/keeps the same on every computer/);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
@@ -81,7 +85,7 @@ describe("CollabPanel", () => {
 
   it("insets its content 12px, as core panels and sibling extensions do", () => {
     const ana = start("Ana");
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     const { container, unmount } = render(<CollabPanel />);
     expect((container.firstElementChild as HTMLElement).style.padding).toBe("12px");
     unmount();
@@ -89,7 +93,7 @@ describe("CollabPanel", () => {
     side.ports.isMainWindow = false;
     const other = new CollabSession(side.ports);
     sessions.push(other);
-    initRuntime(React, fakeUi, other);
+    initRuntime(React, fakeUi, other, fakeHost);
     const second = render(<CollabPanel />);
     expect(screen.getByText(/runs in the main window/)).toBeTruthy();
     expect((second.container.firstElementChild as HTMLElement).style.padding).toBe("12px");
@@ -97,7 +101,7 @@ describe("CollabPanel", () => {
 
   it("explains the room code and relay address in tooltips, not lines of text", () => {
     const ana = start("Ana");
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Join a room" }));
     expect(screen.queryByText("Ask whoever made the room for its code.")).toBeNull();
@@ -116,7 +120,7 @@ describe("CollabPanel", () => {
     ana.catalog.editing = "1";
     ana.where.now = { module: "develop", developPhotoId: "1", photoId: "1", selectedIds: ["1"] };
     ana.where.fire();
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     ben.catalog.edit("1", { exposure: 1 });
     stored("1");
@@ -136,7 +140,7 @@ describe("CollabPanel", () => {
 
     ana.where.now = { module: "library", developPhotoId: null, photoId: "1", selectedIds: ["1"] };
     ana.where.fire();
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(
       <>
         <PresenceBar />
@@ -157,7 +161,7 @@ describe("CollabPanel", () => {
     await ana.session.createRoom({ transport: "folder", folderToken: "shared", folderLabel: "Shared" });
     ana.where.now = { module: "library", developPhotoId: null, photoId: "2", selectedIds: ["2"] };
     ana.where.fire();
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     fireEvent.change(screen.getByLabelText("New collection name"), { target: { value: "Album" } });
     fireEvent.click(screen.getByRole("button", { name: "New" }));
@@ -169,7 +173,7 @@ describe("CollabPanel", () => {
   it("leaves the room only after the app's own confirmation", async () => {
     const ana = start("Ana");
     await ana.session.createRoom({ transport: "folder", folderToken: "shared", folderLabel: "Shared" });
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     confirmed.answer = false;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Leave room" })));
@@ -189,7 +193,7 @@ describe("CollabPanel", () => {
     ben.where.fire();
     ana.where.now = { module: "library", developPhotoId: null, photoId: "1", selectedIds: ["1"] };
     ana.where.fire();
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     const { container } = render(
       <>
         <PresenceBar />
@@ -203,7 +207,7 @@ describe("CollabPanel", () => {
     const roomId = screen.getByText(/^Room id /);
     expect(roomId.dataset).toMatchObject({ tone: "muted", size: "xs", mono: "", selectable: "" });
     expect(roomId.parentElement?.style).toMatchObject({ overflowWrap: "anywhere", display: "flex", flexDirection: "column" });
-    for (const name of screen.getAllByText("Ben")) expect(name.dataset).toMatchObject({ tone: "primary", size: "sm" });
+    for (const name of screen.getAllByText("Ben").filter((e) => e.tagName !== "OPTION")) expect(name.dataset).toMatchObject({ tone: "primary", size: "sm" });
     expect(screen.getByText("via folder, slower").dataset).toMatchObject({ tone: "muted", size: "xs" });
     expect(container.querySelector("[style*='font-size']")).toBeNull();
     expect(container.querySelector("[style*='font-family']")).toBeNull();
@@ -212,7 +216,7 @@ describe("CollabPanel", () => {
   it("breaks a room id too long for its line at the middle, not before its last character", async () => {
     const ana = start("Ana");
     await ana.session.createRoom(FOLDER);
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     const id = ana.session.getView().roomId;
     const text = await screen.findByText(/^Room id /);
@@ -224,7 +228,7 @@ describe("CollabPanel", () => {
 
   it("puts a relay address that isn't https in the danger tone", () => {
     const ana = start("Ana");
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     const { container } = render(<CollabPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Relay" }));
     fireEvent.change(screen.getByLabelText("Relay address"), { target: { value: "http://relay.example" } });
@@ -234,7 +238,7 @@ describe("CollabPanel", () => {
 
   it("puts a failed join's problem in the danger tone at the kit's size", async () => {
     const ana = start("Ana");
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     const { container } = render(<CollabPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Join a room" }));
     fireEvent.change(screen.getByLabelText("Room code"), { target: { value: "slc1-nope" } });
@@ -250,7 +254,7 @@ describe("CollabPanel", () => {
     const rig = portsRig("Ana", shared);
     const session = new CollabSession({ ...rig.ports, isMainWindow: false });
     sessions.push(session);
-    initRuntime(React, fakeUi, session);
+    initRuntime(React, fakeUi, session, fakeHost);
     render(<CollabPanel />);
     expect(screen.getByText(/runs in the main window/).dataset).toMatchObject({ tone: "secondary", size: "xs" });
   });
@@ -259,7 +263,7 @@ describe("CollabPanel", () => {
     const rig = portsRig("Ana", shared);
     const session = new CollabSession({ ...rig.ports, isMainWindow: false });
     sessions.push(session);
-    initRuntime(React, fakeUi, session);
+    initRuntime(React, fakeUi, session, fakeHost);
     render(<CollabPanel />);
     expect(screen.getByText(/runs in the main window/)).toBeTruthy();
   });
@@ -267,6 +271,18 @@ describe("CollabPanel", () => {
 
 const realPeer: CreatePeer = (config) => adaptPeer(new RTCPeerConnection(config));
 const FOLDER = { transport: "folder", folderToken: "shared", folderLabel: "Shared" } as const;
+
+describe("how long ago", () => {
+  it("counts whole minutes gone by, so a minute and a half isn't two", () => {
+    const now = 1_000_000;
+    expect(ago(now - 3_000, now)).toBe("just now");
+    expect(ago(now - 75_000, now)).toBe("75 s ago");
+    expect(ago(now - 100_000, now)).toBe("1 min ago");
+    expect(ago(now - 150_000, now)).toBe("2 min ago");
+    expect(ago(now - 89 * 60_000, now)).toBe("89 min ago");
+    expect(ago(now - 150 * 60_000, now)).toBe("2 h ago");
+  });
+});
 
 describe("the path each teammate is on", () => {
   it("is put in words", () => {
@@ -277,12 +293,22 @@ describe("the path each teammate is on", () => {
     expect(linkLabel({ link: "folder", rttMs: null, connecting: true })).toBe("via folder, slower (connecting directly…)");
   });
 
+  it("says on hover why a teammate isn't connected directly", () => {
+    const m = { name: "Ben", link: "folder", rttMs: null, connecting: false, directFailed: false } as const;
+    expect(linkTitle({ ...m, link: "direct", rttMs: 12 })).toBe("Connected directly to Ben: changes arrive at once.");
+    expect(linkTitle({ ...m, connecting: true })).toBe("Trying to connect directly to Ben. Until then, changes go through the shared folder, which is slower.");
+    expect(linkTitle({ ...m, directFailed: true })).toBe(
+      "Couldn't connect directly to Ben: a firewall or the network between you may block it. Changes go through the shared folder, which is slower, and it keeps trying. A TURN server in the settings can get through such networks.",
+    );
+    expect(linkTitle({ ...m, link: "relay" })).toBe("Not connected directly to Ben: changes go through the relay, which is slower.");
+  });
+
   it("shows direct, with its round trip, once teammates connect", async () => {
     const ana = start("Ana", realPeer);
     const code = await ana.session.createRoom(FOLDER);
     const ben = start("Ben", realPeer);
     await ben.session.joinRoom(code, FOLDER);
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     await waitFor(() => expect(screen.getByText(/^direct, \d+ ms$/)).toBeTruthy(), { timeout: 15_000 });
   }, 20_000);
@@ -294,15 +320,18 @@ describe("the path each teammate is on", () => {
     await ben.session.joinRoom(code, FOLDER);
     ben.where.now = { module: "library", developPhotoId: null, photoId: "1", selectedIds: ["1"] };
     ben.where.fire();
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     await waitFor(() => expect(screen.getByText("via folder, slower")).toBeTruthy(), { timeout: 5000 });
+    expect(screen.getByText("via folder, slower").getAttribute("title")).toBe(
+      "Not connected directly to Ben: changes go through the shared folder, which is slower.",
+    );
   });
 
   it("keeps the internet switch and a TURN server in the settings", async () => {
     const ana = start("Ana", realPeer);
     await ana.session.createRoom(FOLDER);
-    initRuntime(React, fakeUi, ana.session);
+    initRuntime(React, fakeUi, ana.session, fakeHost);
     render(<CollabPanel />);
     const internet = await screen.findByText("Find teammates over the internet");
     expect(internet.getAttribute("title")).toMatch(/^Teammates connect directly.*Off, they find each other through the shared folder, which is slower\.$/);

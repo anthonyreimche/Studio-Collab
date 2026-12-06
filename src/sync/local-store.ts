@@ -10,6 +10,17 @@ export interface RoomRecord {
   outbox: string[];
   seq: number;
   clock: number;
+  /** The activity feed (ActivityLog.toJSON); absent in records from 1.0. */
+  activity?: unknown;
+  /** This member's op count at its last compaction. */
+  compactedSeq?: number;
+  /** The place in the stream at its last compaction. */
+  compactedCursor?: number;
+  /** The names teammates last gave, by member id. */
+  names?: Record<string, string>;
+  /** Joined while off the room's branch, and not yet back on it: what the
+   *  room has no value for is still to be sent. */
+  unseeded?: boolean;
 }
 
 export interface LocalStore {

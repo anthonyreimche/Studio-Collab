@@ -1,7 +1,8 @@
 # Studio Collab: specification
 
-Issue: anthonyreimche/SafeLight#204, "websocket realtime collab for studio
-teams". A studio splits shooting, culling, editing and export between people.
+Issues: anthonyreimche/SafeLight#204, "websocket realtime collab for studio
+teams"; #334, "Studio Collab workflow" (1.1: assignees, review notes, the
+activity feed, shared branches, thumbnail badges, compaction). A studio splits shooting, culling, editing and export between people.
 Studio Collab keeps their Safelight catalogues in step: ratings, flags, colour
 labels, keywords, develop edits, team collections, and who is working on what.
 
@@ -14,9 +15,14 @@ channels, section 6.4), find each other through free public signalling
 shared folder or a self-hosted relay as the lasting record and the way to
 catch up.
 
-Version 1.0.2. Extension id `studio-collab`. Needs Safelight 3.2.9 (kept
-folders, `api.network`, the UI kit's `Text`); live relay sockets need the `api.sockets` seam
-described in section 8, and are feature-detected.
+Version 1.1.0. Extension id `studio-collab`. Needs Safelight 3.2.10 (kept
+folders, `api.network`, the UI kit's `Text`, `List` and `ListRow`, and from
+3.2.10 `api.git` with `head()`, `objects.pack`/`unpack` and
+`onWillWriteBack`/`onDidWriteBack`, `api.catalog.groupUndo`
+and the `personName` preference, and from 3.2.10 `api.project.keepOnThisComputer`,
+section 6.2); live relay sockets need the `api.sockets`
+seam described in section 8, and are feature-detected. The manifest declares
+`permissions.git`.
 
 ## 1. Overview
 
@@ -60,9 +66,11 @@ root**, with a fingerprint to relink it when paths differ.
 - Fingerprint: `filename|fileSize|exif.dateTimeOriginal|exif.subSecTimeOriginal`.
   Every op that names a photo carries its fingerprint.
 - Relink: an incoming key with no local photo is matched to the one local
-  photo with the same fingerprint, if exactly one has it. The alias is kept for
-  the session. Two members who opened the shared tree at different levels
-  (`Shoots/` against `Shoots/2026-11-wedding/`) still meet this way.
+  photo with the same fingerprint, if exactly one has it. Two members who
+  opened the shared tree at different levels (`Shoots/` against
+  `Shoots/2026-11-wedding/`) still meet this way. A photo's value for a field
+  is the newest any of its keys holds, and the catalogue is compared with that,
+  so a change that arrived under another key isn't sent back under this one.
 
 Why a path and not a content hash:
 
@@ -100,11 +108,27 @@ entity holds fields; each field is one last-writer-wins register.
 | `e/b/<key>` | JSON | One register per extension stage parameter (`paramBag`). |
 | `name` (on `c:`) | string | Team collection name. |
 | `deleted` (on `c:`) | boolean | Team collection tombstone. |
+| `assignee` | member id, or `""` | Who the photo is sent to (section 14). |
+| `n/<note>` | `{ x, y, text, by, at }` or `null` | A review note; `null` once deleted (section 14). |
+| `n/<note>/r/<reply>` | `{ text, by, at }` | A reply to a note. |
+| `n/<note>/done` | boolean | The note is resolved. |
+| `name`, `owner`, `head`, `deleted` (on `c:branch.<id>`) | string, member id, commit id, boolean | A shared branch (section 15). |
+| `trunk` (on `c:room`) | branch name | The room's branch, named by its maker only where its history has no `main` (section 15). |
+
+`c:` entities whose id isn't 8 hex digits are skipped by the team collection
+list, so 1.0 members ignore the shared-branch and room entities 1.1 adds.
 
 Develop edits merge per parameter: Ana on exposure and Ben on white balance
 both keep their changes. A parameter that is a whole structure (the mask list,
 the crop) is one value. Each member's own undo history stays local: a remote
-edit lands as one new history step named "Studio Collab: <name>".
+edit lands as one new history step named "Studio Collab: <name>", for the
+teammates whose values change that photo ("Ana and Ben" where two did). Only
+values that change the photo's look count: an extension value the photo's bag
+doesn't hold is its default (`api.params.get(key).default`), so a teammate's
+default for it is no change, and never a step on its own. On a photo
+with no history here it lands after core's "Original" step of the photo's
+as-shot look (`api.catalog.getLook`), as a first edit in Develop does, so the
+photo counts as edited (badge, Edited filter, project history).
 
 Stage rules, on by default (Panel ▸ "Advance stages automatically"):
 
@@ -117,8 +141,9 @@ Collections: Safelight's Collections extension keeps its collections in its
 own private settings, keyed by local photo ids, so another extension can't
 read or write them. Studio Collab keeps **team collections** of its own
 (create, rename, delete, add or remove the selected photos, show one in the
-grid through a grid filter). Section 13 proposes the contract that would let
-Collections share its collections instead.
+grid through a grid filter). Section 13 has the contract that would let
+Collections share its collections instead; it isn't built (Collections
+publishes nothing yet).
 
 Not synced: rotation, stacks, virtual copy creation, file operations (the
 shared drive already carries them), presets, and photos outside the room.
@@ -160,7 +185,11 @@ A teammate's edit to a photo open in Develop waits until it's left, and in
 the meantime the room's values for that photo are newer than the
 catalogue's; diffing against the room would send those stale values back and
 undo the teammate's settings. Where the room holds no develop values for the
-photo, the whole edit is sent.
+photo, the whole edit is sent. An extension value the photo shows by default
+counts the same as none (a value Develop or a write-back fills in is no
+change), and a value its extension works out for each photo
+(`api.params.get(key).computed`: a lens profile, an auto radius) is never sent
+or applied: each computer works out its own.
 
 Changes recorded before a flush go out in one op, under one stamp; a field
 changed twice keeps only its last value.
@@ -169,7 +198,10 @@ Joining. On the first connection of a member to a room, after catch-up:
 
 - a field the room has a value for: the room's value wins locally;
 - a field the room has none for, where the local value is not the default:
-  the member publishes it ("seeding").
+  the member publishes it ("seeding"). These are the starting values the
+  shared history already gave everyone, not anyone's change now: the op is
+  `quiet`, so it makes no activity line, counts for no catch-up notice and
+  moves no stage.
 
 Later, the same diff runs after every catalogue change.
 
@@ -192,13 +224,24 @@ Plaintext op (JSON):
 
 - `seq` counts each member's ops from 1; `(by, seq)` is the op id, used to
   skip duplicates cheaply. The merge would be right without it.
+- `quiet: true` marks a seeding op (section 4). 1.0 members ignore it and
+  show the line.
 - An op holds at most 400 changes and seals to at most 256 KiB; a bigger
   change set is split.
 
-Other kinds: `presence` (section 7) and `state`, a member's whole merged
-state as registers with their original stamps (`regs: [entity, field, value,
-[at, by]][]`). A member publishes `state` entries when a relay says it lost its
-entries; taking one is a merge like any op's.
+Other kinds:
+
+- `presence` (section 7).
+- `state`: registers with their original stamps (`regs: [entity, field,
+  value, [at, by]][]`), and on the last entry of a set `seen: { member: n }`,
+  each member's ops the registers hold, every one up to `n`. A member
+  publishes its whole state when a relay says it lost its entries, and a
+  compaction writes one (section 16). Taking one is a merge like any op's;
+  `seen` marks those ops as taken, so a member that lost its own record
+  numbers its next op past them. A set is cut at 400 registers or 120 000
+  characters of them, so a sealed entry stays under a relay's 256 KiB.
+- `parcel`: `{ by, to, body }`, for one member only and never kept in the
+  record (section 6.1). Branch packs travel this way.
 
 Sealed entry: `s1.<iv>.<ciphertext>`, base64url, AES-256-GCM with a 96-bit
 random IV; additional data `studio-collab/1/<roomId>`, so an entry can't be
@@ -218,6 +261,9 @@ interface CollabTransport {
   publishPresence(entry: string): Promise<void>;
   publishSignal?(blob: string): Promise<void>;   // carry a sealed signal, where it can
   links?(): Record<string, { state: "connecting" | "open"; rttMs: number | null }>;
+  sendParcel?(to: string, entries: string[]): Promise<void>;  // for one member, not kept
+  readonly compaction?: "room" | "own";
+  compact?(entries: string[], through: number): Promise<void>;
   stop(): Promise<void>;
 }
 interface TransportSink {
@@ -227,6 +273,7 @@ interface TransportSink {
   reset?(): void;                   // the medium lost its entries
   signal?(blob: string, origin?: string): void;
   linksChanged?(): void;
+  parcel?(batch: { data: string; origin?: string }[]): void;
 }
 ```
 
@@ -246,12 +293,36 @@ permission are needed, and every provider works the same way.
 Layout:
 
 ```
-<picked folder>/studio-collab/<roomId>/members/<memberId>/
+<picked folder>/.studio-collab/<roomId>/members/<memberId>/
     ops-000001.log      sealed entries, one per line, "\n"-terminated
     ops-000002.log      ...
+    snap-000001.log     the member's last compaction snapshot (section 16)
     presence.log        one sealed presence line, rewritten in place
     signal.log          the member's latest 8 sealed signals (section 6.4)
+    parcels/<to>-<ms>-<tag>.log  sealed parcels for member <to>, ending "h1 end"
 ```
+
+The room's folder is hidden (`.studio-collab`, from 1.1.0), so a room kept in
+the shoot folder is never listed in Safelight's Folders (core's scan skips
+dot-folders). 1.0.x made rooms in `studio-collab/`. A member writes where its
+own folder already is, else in `studio-collab/` when the room is there (made on
+1.0.x, or a 1.0.x member joined), else in `.studio-collab/`; it reads members
+in both, a place it hasn't found the room in looked at again every 30 s (the
+shoot folder may hold thousands of photos to list). A mixed 1.0/1.1 team
+therefore makes the room on 1.0.x; a room made on 1.1 is invisible to 1.0.
+
+**Each computer keeps its own catalogue.** Teammates may open one shared shoot
+folder (a NAS, or a folder a sync tool keeps). Their apps would then share its
+`.safelight`: one catalog.json each app rewrites whole, one project history and
+one HEAD, one set of previews; a three-machine run lost a rotation, moved
+everyone onto a teammate's branch and merged two teammates' commits into one.
+So before a room runs (create, join, and every start on its project) the
+session calls `api.project.keepOnThisComputer()`: core copies the folder's
+`.safelight` (catalogue, edits, history, previews) into this computer's data
+once, opens the project again on the copy, and never writes the folder's
+`.safelight` again. Only the photos are shared; the room carries the team's
+changes. A failed copy stops the room with the reason; a build that can't
+keep it (no data folder of its own) runs the room as before.
 
 Rules that make cloud sync safe:
 
@@ -335,6 +406,26 @@ applied it (through `api.network.fetch`, bearer token):
 - `POST /v1/rooms/<roomId>/presence` `{ member, data }` → `{ ok }`
 - `GET /v1/health` → `{ ok, protocol }`
 
+Protocol 2 (1.1) adds:
+
+- **Compaction in the push.** A push (socket or `POST .../entries`) may carry
+  `snapshot: { through, last }`. Its entries may take the room past its
+  limits, up to twice them, and with `last: true` the relay drops every entry
+  numbered up to `through` in the same step, saving the room's counts after
+  each batch of 1280 (so a Durable Object stopped partway keeps true
+  counts). Numbering goes on as it was, so every member's place stays good.
+  A room too full for an ordinary push can still be compacted. The relay
+  trusts any token holder here, as it does for every push: a member can drop
+  entries without a snapshot (section 9: members are trusted).
+- **Addressed parcels.** `{"type":"parcel","to","data"}` (data at most
+  64 KiB) is passed to `to`'s sockets alone as
+  `{"type":"parcel","member","data"}`, and never kept. The sender waits while
+  its socket has more than 1 MiB queued. The HTTPS mode carries none.
+
+Welcome and health answer `protocol: 2`; the extension compacts and sends
+parcels only through a relay that says 2, and a 1 relay keeps working as
+before.
+
 Access: the first authenticated request creates the room and binds the
 SHA-256 of its token (trust on first use); every later request must present
 the same token. `ALLOWED_ROOMS` (comma-separated ids) locks a relay to the
@@ -357,6 +448,11 @@ reliable) to each teammate.
   sending member, as it checks the folder's member folders. The durable copy
   arriving later is a duplicate and is skipped. A peer learns nothing it
   wouldn't from the folder.
+- **Parcels** (`{ t: "g", d }` frames) go down the one recipient's channel,
+  where it is open, else the durable way. Sending waits while the channel has
+  more than 1 MiB queued, so a pack of many megabytes doesn't overfill
+  Chromium's send buffer (which closes the channel). Each part is about
+  45 KiB sealed: under every data channel's and the relay's 64 KiB.
 - **Who offers.** Of two members, the one whose id sorts first makes the
   offer; the other only answers. Two never offer to each other at once.
 - **Whole descriptions.** Each side waits for address gathering to finish (up
@@ -395,7 +491,9 @@ reliable) to each teammate.
   one) → shared folder. A connection that doesn't open within 20 s, or fails,
   is dropped and tried again after 30 s, doubling to 5 minutes. The panel
   shows "direct, 12 ms" (round trip, measured by pings every 5 s), "relay",
-  or "via folder, slower", with "(connecting directly…)" meanwhile. A
+  or "via folder, slower", with "(connecting directly…)" during the first
+  try; once a try has failed, retries don't show, and the tooltip says the
+  connection couldn't be made and why it may not be. A
   TURN-relayed connection also shows as "direct": telling the two apart needs
   `getStats`, left for later.
 - **Checked in core:** the renderer CSP has no `webrtc` directive and
@@ -468,7 +566,19 @@ folder):
 
 - Roles: shooter, culler, editor, exporter. Each member picks theirs; it is
   shown, not enforced.
-- Fresh while `wall` is within 90 s (relay) or 4 min (folder) of now.
+- Presence is sent every 15 s (live) or 30 s (folder), and says how often
+  (`every`, absent from 1.0: 30 s). Fresh while `wall` is within 90 s (live)
+  or 4 min (folder) of now, a guard against clock skew and old files, and
+  the last presence came less than two heartbeats and 10 s ago by this
+  computer's clock. "Seen" counts from the last one's `wall`.
+- A member leaving the room or closing its project sends a last presence
+  with `"left": true`: not fresh, and "seen" from that moment. Quitting
+  closes the window, where nothing can be awaited, so that presence is
+  sealed ahead (again every 5 s) and handed to the medium as the window
+  closes (`beforeunload`): the shared folder writes it at once, ahead of
+  writes still queued, which then write it rather than an older heartbeat;
+  direct connections get it at once. An app that is killed sends nothing:
+  teammates count it gone two heartbeats on.
 - Soft lock: a fresh presence with `editing: true` on a photo shows "Being
   edited by Ana" in the panel for that photo, and in the presence bar. Nothing
   is blocked; two people may still edit, and the merge keeps the newest change
@@ -600,19 +710,33 @@ In a room:
 - Connections: "Find teammates over the internet" (public signalling, on by
   default, with what it exposes in one paragraph) and an optional TURN server.
 - This photo (active or first selected): stage (segmented control: Shot,
-  Culled, Edited, Exported), "Being edited by Ana", deferred remote edit with
-  Apply.
+  Culled, Edited, Exported), "Assigned to Ben", Send to (teammate, task,
+  Send), "Being edited by Ana", deferred remote edit with Apply.
+- Notes for that photo (section 14): Add note (Develop only), the list with
+  resolve and delete, the picked note's thread with Reply.
+- Activity: the newest twelve lines, Show more; a line about one photo opens
+  it (`select` and `setActivePhoto`).
+- Branches (section 15), where `api.git` is given.
+- Grid: by stage, Assigned to me, Hide photos others are editing.
 - Team collections: list with counts, New, Add selected, Remove selected,
   show in grid, rename, delete (confirmDialog).
 - Copy room code, Leave room (confirmDialog).
 
 Library sub-bar slot: a one-line presence strip (who is on, what they're on).
 
-Grid: core has no per-cell badge hook, so a "Being edited by" badge on
-thumbnails would need a new core contribution (`registerThumbnailBadge`, a
-small, pure function of the photo returning an icon and a tooltip). Not built:
-the presence strip, the panel and the grid filters ("Stage", "Not being
-edited by others", team collection) cover it without a core change.
+Thumbnails: two `registerThumbnailBadge` badges drawn with
+`api.components.ThumbnailBadge`: the stage past Shot ("Culled"), and the
+assignee's initials (tooltip "Assigned to Ben"). Each cell reads one string
+through `useSyncExternalStore`, so it redraws only when its own badge
+changes.
+
+Develop canvas: the `develop-canvas-overlay` slot draws the open photo's
+note pins (core's `HandleDot`, numbered as the panel numbers them, the
+picked one lit); resolved notes are left off unless picked.
+
+Preferences (Preferences ▸ Extensions ▸ Studio Collab, all on by default):
+use my Studio Collab name for project history; stage badge; assignee badge;
+notes on the photo.
 
 All controls are `api.ui` kit components; colours come from `api.ui.tokens`.
 Confirmations use `api.ui.confirmDialog`, never `window.confirm`.
@@ -631,8 +755,13 @@ through the `edit-update` broadcast and the catalogue store.
 - The room follows the project it was made or joined in (its folder path):
   with another project open, sync pauses and the panel offers to follow the
   open one instead. That keeps an unrelated shoot's ratings out of the room.
+- `trunks`: the branch of the project history each room follows here, once
+  the room named one or the person followed another (section 15). The
+  preferences of section 10.
 - IndexedDB `studio-collab` (one record per room): merged state, seen op ids,
-  transport cursor, outbox, own seq, clock, seeded flag. Saved two seconds after
+  transport cursor, outbox, own seq, clock, `unseeded` (joined off the
+  room's branch, its own values not yet sent), the activity feed,
+  and the op count and place at the last compaction. Saved two seconds after
   a change and on leave. Losing it costs a full catch-up, nothing else.
 
 ## 12. Failure modes
@@ -658,19 +787,247 @@ through the `edit-update` broadcast and the catalogue store.
 | Public signalling down or blocked | Other buses carry signals; with all public ones down, the relay or the folder finds teammates (folder: as slow as its sync). |
 | Teammate restarts | New session in its hello; the old connection is dropped and a new one made. |
 | No WebRTC in the window | The durable transport alone, as in 1.0.0 before this layer. |
+| Branch owner away | The request waits up to 10 minutes for each next part, then asks them to stop and says they stopped answering; try again once they're back. |
+| Relay from before 1.1 | Protocol 1: no compaction (the extension checks first and pushes nothing); everything else as before. |
+| Relay in HTTPS mode, no direct connection | Parcels can't pass: fetching a branch says so. |
+| History switched outside the panel | Sync pauses before the switch writes (`onWillWriteBack`); resumes with the room winning once the switch back is done. |
+| The room's branch renamed or removed | The panel offers to follow the current branch. |
 
 ## 13. Later
 
 - Show TURN-relayed connections apart from direct ones (`getStats`).
 - Slow the hellos down once every known teammate is connected, so the shared
   folder's `signal.log` isn't rewritten every 15 s.
-
-- Collections interop: Collections publishes `collections.v1` through
-  `api.variables` (`{ id, name, photoIds }[]`) and accepts writes; Studio
-  Collab maps photo ids to keys and syncs it as `col/` fields.
-- Compaction: a member writes a sealed snapshot of the merged state; relays
-  drop entries before the oldest snapshot every member has passed, folders
-  drop a member's own segments behind its snapshot.
+- Collections interop, deferred: Collections publishes nothing another
+  extension can read, and this change can't edit it. The smallest contract,
+  for Collections to adopt first:
+  - Collections registers the shared variable `collections.v1` (`api.variables`)
+    with value `{ v: 1, collections: { id, name, photoIds }[] }`, regular
+    collections only (smart ones are rules, not members), photo ids local,
+    rewritten whenever a collection or its members change.
+  - It subscribes to the variable and applies a write by another extension as
+    the person's own edit: membership and names, never deleting a collection
+    it doesn't see in the write.
+  - Studio Collab, with a preference "Share my collections with the room" (off
+    by default, since they are personal), maps each to a team collection of
+    the same name (`c:<id>`, `col/<id>` fields, as now) and writes the room's
+    membership back through `api.variables.update`.
 - Per-member signing keys, member removal without a new room.
-- `registerThumbnailBadge` core seam for grid badges.
 - Cloud-API transports (section 6.5), Dropbox first.
+
+## 14. Assignees, review notes, activity
+
+**Assignee.** "Send to Ben for editing" records, for each selected photo,
+`assignee` = Ben's member id and, for a photo not that far on yet, `stage` =
+the stage before the task: culling → Shot, editing → Culled, export →
+Edited, so the stage rules of section 3 advance it once the work is done. A
+photo at that stage or past it keeps its stage: sending never undoes work.
+"Nobody" records `""` and leaves the stage.
+The **Assigned to me** grid filter passes photos whose `assignee` is this
+member. One person on two computers is two members: each computer has its
+own list.
+
+**Review notes.** Each part is its own register, so two people writing at
+once both keep theirs: the note (`n/<id>`: x and y 0 to 1 across the original
+image, source UV, the text up to 2000 characters, the author and their time),
+each reply (`n/<id>/r/<id>`) and the resolved flag (`n/<id>/done`). Deleting
+writes `null` to the note, each reply and the flag, so nothing of it stays.
+Values from a teammate are read with care (bad ids, values out of range,
+missing text are skipped or held in range), and a note or reply counts only
+when its `by` is a member id and is the member whose stamp wrote it. Placing a note holds the Develop canvas
+(`setCanvasTool`) with a tool whose surface takes one press, mapped through
+`framePoint` and `useDevelopOverlay().toImage`, then lets the canvas go;
+Escape cancels. The text is written in the panel.
+
+**Activity.** The engine keeps the last 400 ops it has taken, its own
+included, newest first, in the room's IndexedDB record. Of each it keeps who
+and when (the op's stamp), one change for each of the first four phrases its
+line can show (develop values and note texts left out), how many phrases and
+photos it had, and their keys when there are 24 or fewer, to select them: a
+few kilobytes at most however big the op. Sharing a branch (its name, owner
+and head at once) is one phrase. A member
+joining reads the room's log while catching up, so its feed starts with what
+the log still holds (after a compaction, what came after it). The panel puts
+each op in words, the photo first so a cut line keeps the name
+("IMG_0042.CR3: Ana rated it ★4, moved it to Culled", or "2 photos: Ana
+rated them ★4"), up to three phrases and "and N more", with the whole line as
+its tooltip. A burst reads as one line: ops one member made one after
+another, each within 30 s of the next, making the same kind of change to
+different photos ("5 photos: Ben rated them"), each verb once. A stage move
+stays in that line only where every op made the same one. Ops that change
+no photo, or whose line is already cut short, stay lines of their own. An
+op with nothing to put in words (the room naming its branch) has no line. A line about photos in this catalogue opens the one or selects
+the several; any other line is text, not a button. After a restart the feed,
+teammates' names and "Last change from the team" come back from the record.
+
+**Develop edits that aren't edits.** Opening a photo in Develop stores a step
+of the defaults. Where the room holds no develop values for the photo and
+`api.catalog.editedAt` says it was never edited, nothing is sent and the
+stage stays. The step last read or written here, stored again (Develop
+opening a photo that holds a teammate's edit), sends nothing either; and
+where the step it is judged against is only the one before it (after a
+restart), a value the room already holds is no change.
+
+**Changes made while away.** On starting, the catalogue is compared with the
+state kept from last time, but what differs is sent only once the engine has
+caught up, less what the room then holds too: a catalogue shared with other
+computers already holds the changes they made meanwhile, which aren't this
+member's. A returning member is told, in the app's notices, who changed how
+many photos while it was away.
+
+**Teammates' changes, one undo step.** The catalogue writes one batch of
+incoming metadata makes (ratings, flags, labels, keywords) go through
+`api.catalog.groupUndo`, labelled "Ana's changes" (or "changes from the
+team" when the batch has several authors), so one Ctrl+Z takes back one
+batch. Remote develop edits were already one History step each.
+
+## 15. Shared branches
+
+The project history is a real git repository of the catalogue (core #331,
+`api.git`, `permissions.git`), one per computer: kept with the catalogue on
+this computer (section 6.2), started from the shoot folder's history the
+first time. Branches pass between computers only through the room (packs in
+parcels, below), never through a shared repository. Studio Collab uses it as
+follows.
+
+- **The room's branch.** The room's trunk is `main`, the branch core starts
+  every history on, unless the room's maker had no `main`: then the branch it
+  was on is the room's, written as `trunk` on the room entity `c:room` (which
+  1.0 members skip). A member keeps it in the `trunks` setting once heard.
+  The branch a member is on when it joins, or when the room first runs
+  there, never becomes the trunk: off it, sync is paused from the start and
+  **Back to the room** switches to the trunk. A first join that began paused
+  sends what the room has no value for once back on the trunk (kept across
+  launches as `unseeded`). On any other
+  branch (or a detached HEAD), CatalogSync pauses both ways: nothing is
+  compared or sent, and nothing from the room is written. Coming back to the
+  trunk, it resumes with the room winning: every photo's room values are
+  written over the catalogue's (not as an undo step, so undoing can't push
+  the branch's values back), its develop values included, the open photo's
+  too, and nothing the catalogue held meanwhile is sent. However the history
+  was moved, the switch back may leave a photo at an older look (a commit
+  with no edit takes it to Original): every photo the room holds develop
+  values for gets a step where its look differs from them, 20 photos at a
+  time, named for the teammates whose values it brings ("the team" where
+  they are this member's own). An edit stored meanwhile (the switch's own
+  "Switch to <branch>" step, Develop showing the photo) is judged once the
+  room's values are in, against them.
+- **Before and after a write-back.** Core calls `onWillWriteBack` before a
+  switch, checkout, merge, fast-forward or restore writes anything, wherever
+  it was asked for (the panel, another history panel), and awaits it. A
+  switch pauses sync (a change made in the last moments is settled and sent
+  first); any other write-back pauses only when HEAD is off the trunk, so a
+  merge or restore on the trunk reaches the room as this member's change.
+  `onDidWriteBack` then re-reads the history and resumes on the trunk.
+  Core tells of changes made through Safelight only: another program moving
+  HEAD (git itself) is noticed by reading `head()` every 3 s, and pauses with
+  "Another program moved this shoot to <branch>" (each computer keeps its own
+  history, so no other computer can move it).
+  Meanwhile `onChange` refreshes never resume. When the history still says
+  busy on the trunk, it looks again every 500 ms.
+- **Starting.** Before the engine starts, `api.git.head()` (no catalogue
+  comparison) says which branch HEAD is on; off the trunk, sync is paused
+  before anything is compared, so a branch's look is never taken for
+  offline changes.
+- **A trunk renamed or removed** (another panel can do both) shows in the
+  Branches section with **Follow <current branch>**, which makes it the
+  room's branch and resumes.
+- **Sharing.** A shared branch is the room entity `c:branch.<8 hex>` with
+  `name`, `owner` (member id) and `head` (commit id). It counts only where the
+  stamps of `name`, `owner` and `head` (and `deleted`) are the owner's own,
+  so no one can advertise a branch in another member's name or make it serve
+  one it never shared. The owner moves `head` whenever its branch moves
+  (`onChange`, `branches.list`), and writes it again where someone else did.
+  Stop sharing writes `deleted`.
+- **Fetching.** A teammate who wants a branch whose head isn't in its history
+  (checked with `log({ ref: head, limit: 1 })`) sends the owner a parcel
+  `{ t: "want", x, ref, have }`, `have` being up to 64 commit ids it has (its
+  branch heads and the shared heads it fetched). The owner answers only for a
+  branch it shares; it keeps the haves its own history has (packing past an
+  unknown commit fails in core), calls `objects.pack({ ref, have })` and sends
+  the pack as `{ t: "pack", x, i, n, head, ref, d }` parts of 24 KiB (base64),
+  or `{ t: "nope", x, why }` with a fixed sentence (never core's message,
+  which may name local paths). A pack over 64 MiB is refused. Parts are made
+  and sealed one at a time as they go out. The owner sends one pack per
+  teammate and branch at a time (a repeated request meanwhile is dropped)
+  and two at most in all; a third is told to try again.
+  The asker puts the parts together in any order, refusing a part over
+  24 KiB and a total over 64 MiB, and calls `objects.unpack(pack, { as:
+  "<owner id>/<branch>" })`, which checks that it holds only a Safelight
+  history; then it sends `{ t: "got", x }`, and the owner forgets the parcel
+  (the shared folder's file goes). A request waits 10 minutes for each next
+  part (an idle limit, not a deadline); past it, it asks the owner to stop
+  (`{ t: "stop", x }`, honoured between parts) and says "Ana stopped
+  answering". A second Try or Merge while a fetch is under way waits for the
+  same one; the panel's buttons are off meanwhile.
+- **Errors** read in a photographer's words, by core's `GitErrorCode`
+  (`src/git/errors.ts`). Where the history can't be written here (read-only
+  folder or open), the writing controls are off with the reason on hover.
+- **Starting.** Refuse a name a branch already has ("There's already a branch
+  with that name", nothing committed), pause sync, commit the changes not yet
+  committed ("Before switching to <name>", none when nothing changed), make
+  the branch from HEAD and switch to it: the branch left and the new one both
+  hold the look as it was, where a switch alone would save it only on the
+  branch left. A name git can't take is refused only by `branches.create`,
+  after that commit: core has no check for it to ask first.
+- **Trying.** Fetch, pause sync, make `try/<owner name>/<branch>` from the
+  trunk (or reuse it; each part of the name made of lower case letters,
+  digits and dashes), switch to it, then `checkout({ ref: head })` of the whole
+  commit. Because that commit isn't HEAD, core applies the workspace lock its
+  workspace recorded (#332): the extension versions the owner used, so the
+  render matches. Back to the room switches to the trunk, which lets the lock
+  go. One's own shared branch is tried by switching to it.
+- **Merged.** A teammate's branch whose head is among the 1000 commits HEAD
+  reaches (`log({ ref: HEAD, limit })`, read again when HEAD moves) shows
+  "merged", with no Merge, until its owner moves it on.
+- **Merging.** Fetch, then `merge(head, { message })` into the current
+  branch. On the trunk the merge's write-back is synced as this member's
+  changes, which is how a lead hands a look to the room. Settings both sides
+  changed keep the newer change (core's rule); the panel reports photos
+  changed, conflicts, and photos not in this catalogue. Commits name photos
+  by catalogue id; where two members' ids for a photo differ, the merge lists
+  it as not in the catalogue and leaves it.
+- **Name.** With "Use my Studio Collab name for project history" on, setting
+  the panel's name sets core's `personName` (`api.appSettings.update`); at
+  start it fills only an empty one.
+
+## 16. Compaction
+
+The record grows with every op. Compaction writes a snapshot (sealed `state`
+entries, `seen` on the last) and removes what it stands in for. It runs by
+itself from the engine's 5 s tick once 2000 ops or entries have gathered
+since the last one and twice the snapshot's size, and never while an op is
+held for a clock running ahead (the snapshot would leave it out).
+
+- **Shared folder ("own").** A member compacts only when every other member
+  known here has sent presence saying it is 1.1 or later and has taken all
+  of this member's ops (presence carries `seen`, each member's ops taken).
+  A 1.0 member reads no snapshots, and one lagging behind (a sync tool
+  still fetching) would lose what it hasn't read; a member never heard from
+  counts as not caught up, so a room with one who left for good stops
+  compacting its folder. Each member keeps its own log, so its snapshot
+  holds the registers whose stamp is its own (the ones it wrote last), and
+  `seen: { self: seq }`. It writes `snap-<n>.log` ending with `h1 end`,
+  closes its current segment, and removes its older segments and snapshots.
+  Readers read only a member's newest snapshot. Convergence: for every field,
+  the newest write is held by its author's log or snapshot, because an
+  author's snapshot keeps every register it still wins in its own state, and
+  no one else's state can hold a newer write by it.
+- **Relay ("room").** One record every member reads, so the snapshot holds
+  the whole merged state and `seen` for every member. The member takes in
+  everything delivered (its place is `through`) and pushes the snapshot
+  marked with it; with the last push the relay drops every entry up to
+  `through`. 1.0 members read `state` entries, so this is safe with them. A
+  refusal (a protocol 1 relay) shows under Connections. Entries others pushed
+  meanwhile are numbered after `through` and stay. A member that sees another
+  member's snapshot in the stream counts from there, so one member compacts
+  per stretch, not all of them.
+- **Tests** pin convergence: three members, one joining after compactions by
+  the other two, end with the same state through a real folder and through
+  the in-memory relay; a change made while a snapshot is being made survives;
+  a member that lost its own record goes on numbering past its compacted ops;
+  big values split into entries a relay takes.
+
+A 1.0 member who joins a room's shared folder for the first time after a
+compaction still misses what it stands in for (no one can wait for a
+member not yet heard of): README, "Before you start".

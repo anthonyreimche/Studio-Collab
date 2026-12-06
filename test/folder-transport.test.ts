@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const memberDir = (root: string, member: string) => join(root, "studio-collab", ROOM, "members", member);
+const memberDir = (root: string, member: string) => join(root, ".studio-collab", ROOM, "members", member);
 
 interface Heard {
   entries: { data: string; origin?: string }[];
@@ -201,8 +201,8 @@ describe("FolderTransport", () => {
   });
 
   it("ignores folders that aren't member folders", async () => {
-    mkdirSync(join(dir, "studio-collab", ROOM, "members", "desktop.ini"), { recursive: true });
-    writeFileSync(join(dir, "studio-collab", ROOM, "members", "desktop.ini", "ops-000001.log"), "s1.x\n");
+    mkdirSync(join(dir, ".studio-collab", ROOM, "members", "desktop.ini"), { recursive: true });
+    writeFileSync(join(dir, ".studio-collab", ROOM, "members", "desktop.ini", "ops-000001.log"), "s1.x\n");
     const heard = listener();
     await transport(BEN).start(heard.sink);
     expect(heard.entries).toEqual([]);

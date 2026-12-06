@@ -13,6 +13,12 @@ export interface FolderLike {
   /** The file's text, or null when there is no such file. */
   readText(name: string): Promise<string | null>;
   writeText(name: string, text: string): Promise<void>;
+  /** Write the file `name` a line at a time, each line as it is made. */
+  writeLines(name: string, lines: Iterable<string> | AsyncIterable<string>): Promise<void>;
+  /** The file's size in bytes, without reading it; null when it isn't there. */
+  size(name: string): Promise<number | null>;
+  /** Remove the file `name`; nothing happens when it isn't there. */
+  remove(name: string): Promise<void>;
 }
 
 const isMissing = (e: unknown): boolean =>
@@ -46,6 +52,29 @@ export function handleFolder(handle: FileSystemDirectoryHandle): FolderLike {
       const writable = await (await handle.getFileHandle(name, { create: true })).createWritable();
       await writable.write(text);
       await writable.close();
+    },
+    async writeLines(name, lines) {
+      const writable = await (await handle.getFileHandle(name, { create: true })).createWritable();
+      try {
+        for await (const line of lines) await writable.write(`${line}\n`);
+      } finally {
+        await writable.close();
+      }
+    },
+    async size(name) {
+      try {
+        return (await (await handle.getFileHandle(name)).getFile()).size;
+      } catch (e) {
+        if (isMissing(e)) return null;
+        throw e;
+      }
+    },
+    async remove(name) {
+      try {
+        await handle.removeEntry(name);
+      } catch (e) {
+        if (!isMissing(e)) throw e;
+      }
     },
   };
 }

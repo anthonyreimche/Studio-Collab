@@ -85,7 +85,7 @@ export async function handleRoomHttp(request, room, endpoint) {
   const body = await readJson(request);
   if (body.error) return { response: errorResponse(body.error) };
   if (endpoint === "entries") {
-    const result = await room.push(body.value?.entries);
+    const result = await room.push(body.value?.entries, body.value?.snapshot ?? null);
     if (result.error) return { response: errorResponse(result.error) };
     return {
       response: json({ seqs: result.seqs, head: result.head }),
@@ -161,8 +161,17 @@ export async function onSocketMessage(room, session, text) {
       broadcast: [{ message: { type: "signal", member: session.member, data: msg.data }, except: session.member }],
     };
   }
+  if (msg.type === "parcel") {
+    if (typeof msg.data !== "string" || msg.data.length > 64 * 1024 || !validMember(msg.to) || msg.to === session.member)
+      return { session, replies: [], broadcast: [] };
+    return {
+      session,
+      replies: [],
+      broadcast: [{ message: { type: "parcel", member: session.member, data: msg.data }, to: msg.to }],
+    };
+  }
   if (msg.type === "push") {
-    const result = await room.push(msg.entries);
+    const result = await room.push(msg.entries, msg.snapshot ?? null);
     if (result.error) return { session, replies: [{ type: "error", code: result.error, ref: msg.ref }], broadcast: [] };
     return {
       session,

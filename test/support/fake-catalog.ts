@@ -1,5 +1,7 @@
 // A catalogue for CatalogSync tests: photos replaced (never mutated) on each
-// change, as core's store does, and edit histories by photo id.
+// change, as core's store does, and edit histories by photo id, kept as core
+// keeps them: a photo's first edit lands on an "Original" step of its as-shot
+// look, and a photo counts as edited only past that step.
 
 import type { CatalogPort, SyncedPhoto } from "../../src/sync/catalog-sync";
 import type { ColorLabel, DevelopParams, EditState, FlagStatus } from "../../src/safelight";
@@ -23,6 +25,8 @@ export interface FakeCatalog extends CatalogPort {
   list: SyncedPhoto[];
   edits: Map<string, EditState>;
   editing: string | null;
+  /** Open a photo in Develop and leave it untouched. */
+  open(id: string): void;
   writes: string[];
   get(id: string): SyncedPhoto;
   /** A change made by the person in this catalogue. */
@@ -30,9 +34,18 @@ export interface FakeCatalog extends CatalogPort {
   /** A develop edit made by the person: one new history step. */
   edit(id: string, params: Partial<DevelopParams>, bag?: Record<string, unknown>): void;
   current(id: string): EditState["stack"][number] | undefined;
+  bagDefault?: (qualifiedKey: string) => unknown;
+  isComputed?: (qualifiedKey: string) => boolean;
 }
 
 export const BASE_PARAMS = { exposure: 0, contrast: 0, temperature: 5500, tint: 0 };
+
+const original = (): EditState["stack"][number] => ({
+  timestamp: Date.now(),
+  label: "Original",
+  params: { ...BASE_PARAMS } as DevelopParams,
+  paramBag: {},
+});
 
 export function fakeCatalog(photos: SyncedPhoto[]): FakeCatalog {
   const listeners = new Set<() => void>();
@@ -84,17 +97,32 @@ export function fakeCatalog(photos: SyncedPhoto[]): FakeCatalog {
       cat.edits.set(state.photoId, structuredClone(state));
     },
     editingPhotoId: () => cat.editing,
+    editedAt: (id) => {
+      const e = cat.edits.get(id);
+      return e && e.currentIndex > 0 ? e.stack[e.currentIndex]?.timestamp : undefined;
+    },
+    async getLook(id) {
+      const e = cat.edits.get(id);
+      const cur = e?.stack[e.currentIndex];
+      return cur
+        ? { params: structuredClone(cur.params), paramBag: structuredClone(cur.paramBag ?? {}) }
+        : { params: { ...BASE_PARAMS } as DevelopParams, paramBag: {} };
+    },
+    open(id) {
+      if (cat.edits.has(id)) return;
+      cat.edits.set(id, { photoId: id, stack: [original()], currentIndex: 0 });
+    },
     edit(id, params, bag) {
       const held = cat.edits.get(id);
-      const cur = held?.stack[held.currentIndex];
-      const base = cur?.params ?? { ...BASE_PARAMS };
+      const kept = held ? held.stack.slice(0, held.currentIndex + 1) : [original()];
+      const cur = kept[kept.length - 1];
       const step = {
         timestamp: Date.now(),
         label: "Edit",
-        params: { ...base, ...params } as DevelopParams,
-        paramBag: { ...(cur?.paramBag ?? {}), ...bag },
+        params: { ...cur.params, ...params } as DevelopParams,
+        paramBag: { ...(cur.paramBag ?? {}), ...bag },
       };
-      const stack = held ? [...held.stack.slice(0, held.currentIndex + 1), step] : [step];
+      const stack = [...kept, step];
       cat.edits.set(id, { photoId: id, stack, currentIndex: stack.length - 1 });
     },
     current(id) {

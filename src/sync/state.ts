@@ -24,17 +24,25 @@ export interface Op {
   /** The fingerprint of each photo the op names, to find it again where its
    *  path differs. */
   fp: Record<string, string>;
+  /** A first join's starting values, which no one changed now: no activity
+   *  line, and not counted as a teammate's change. */
+  quiet?: true;
 }
 
-/** A member's whole view of the room, sent when a relay lost its entries: each
- *  register with the stamp it was written with, so taking it is a merge like
- *  any op's. */
+/** Registers with the stamps they were written with, so taking them is a
+ *  merge like any op's: a member's whole view of the room, sent when a relay
+ *  lost its entries or when a relay's record is compacted, or the registers a
+ *  member last wrote, standing in for its own log in a shared folder. */
 export interface StateSnapshot {
   v: 1;
   kind: "state";
   by: string;
   regs: Register4[];
   fp: Record<string, string>;
+  /** Each member's ops this snapshot holds, by count: every op up to it is in
+   *  the registers, so a log cut back behind it loses nothing, and a member
+   *  that lost its own record numbers its next op past it. */
+  seen?: Record<string, number>;
 }
 
 export type Register4 = [entity: string, field: string, value: FieldValue, stamp: ChangeStamp];
@@ -43,6 +51,8 @@ export interface Applied {
   entity: string;
   field: string;
   value: FieldValue;
+  /** The member who wrote the value. */
+  by: string;
 }
 
 interface Register {
@@ -69,6 +79,14 @@ class Seen {
   add(seq: number): void {
     if (this.has(seq)) return;
     this.extra.add(seq);
+    while (this.extra.delete(this.upTo + 1)) this.upTo++;
+  }
+
+  /** Every number up to `seq` was taken, as a snapshot says. */
+  through(seq: number): void {
+    if (seq <= this.upTo) return;
+    this.upTo = seq;
+    for (const n of this.extra) if (n <= seq) this.extra.delete(n);
     while (this.extra.delete(this.upTo + 1)) this.upTo++;
   }
 }
@@ -115,17 +133,30 @@ export class RoomState {
     this.noteFingerprints(op.fp);
     const applied: Applied[] = [];
     for (const [entity, field, value] of op.ch)
-      if (this.take(entity, field, value, op.at)) applied.push({ entity, field, value });
+      if (this.take(entity, field, value, op.at)) applied.push({ entity, field, value, by: op.by });
     return applied;
   }
 
-  /** Take a snapshot's registers; returns the fields whose value it changed. */
+  /** Take a snapshot's registers and op counts; returns the fields whose
+   *  value it changed. */
   applySnapshot(snapshot: StateSnapshot): Applied[] {
     this.noteFingerprints(snapshot.fp);
+    for (const [by, upTo] of Object.entries(snapshot.seen ?? {})) {
+      const seen = this.seen.get(by) ?? new Seen();
+      seen.through(upTo);
+      this.seen.set(by, seen);
+    }
     const applied: Applied[] = [];
     for (const [entity, field, value, stamp] of snapshot.regs)
-      if (this.take(entity, field, value, stamp)) applied.push({ entity, field, value });
+      if (this.take(entity, field, value, stamp)) applied.push({ entity, field, value, by: stamp[1] });
     return applied;
+  }
+
+  /** Each member's ops taken with none missing, by count. */
+  seenUpTo(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [by, seen] of this.seen) if (seen.upTo > 0) out[by] = seen.upTo;
+    return out;
   }
 
   /** Every register, for a snapshot. */

@@ -1,9 +1,12 @@
 // What Studio Collab keeps in its settings on each computer: who you are, the
 // room you are in and how it is reached, and this computer's member id in
-// each room. Values written by an older or newer version, or by hand, are read
-// field by field; a value that doesn't fit counts as unset.
+// each room, the branch of the project history each room follows, and the
+// preferences shown in Preferences ▸ Extensions. Values written by an older or
+// newer version, or by hand, are read field by field; a value that doesn't fit
+// counts as unset.
 
 import { parseRoomCode } from "./crypto/room";
+import type { SettingsField } from "./safelight";
 import { ROLES, type Role } from "./sync/payload";
 
 export const EXTENSION_ID = "studio-collab";
@@ -13,6 +16,22 @@ export const ROOM_KEY = "room";
 export const MEMBERS_KEY = "members";
 export const AUTO_STAGE_KEY = "autoStage";
 export const REALTIME_KEY = "realtime";
+export const TRUNKS_KEY = "trunks";
+
+/** Preferences, all on by default. */
+export const HISTORY_NAME_KEY = "historyName";
+export const BADGE_STAGE_KEY = "badgeStage";
+export const BADGE_ASSIGNEE_KEY = "badgeAssignee";
+export const NOTES_ON_PHOTO_KEY = "notesOnPhoto";
+
+export const PREFERENCE_FIELDS: SettingsField[] = [
+  { key: HISTORY_NAME_KEY, label: "Use my Studio Collab name for project history", type: "boolean", default: true },
+  { key: BADGE_STAGE_KEY, label: "Show each photo's stage on its thumbnail", type: "boolean", default: true },
+  { key: BADGE_ASSIGNEE_KEY, label: "Show who a photo is sent to on its thumbnail", type: "boolean", default: true },
+  { key: NOTES_ON_PHOTO_KEY, label: "Show review notes on the photo in Develop", type: "boolean", default: true },
+];
+
+export type PreferenceKey = typeof HISTORY_NAME_KEY | typeof BADGE_STAGE_KEY | typeof BADGE_ASSIGNEE_KEY | typeof NOTES_ON_PHOTO_KEY;
 
 export interface TurnServer {
   url: string;
@@ -112,6 +131,23 @@ export function memberIdFor(settings: SettingsStore, roomId: string): string {
 }
 
 export const readAutoStage = (settings: SettingsStore): boolean => settings.get<unknown>(AUTO_STAGE_KEY, true) !== false;
+
+export const readPreference = (settings: SettingsStore, key: PreferenceKey): boolean => settings.get<unknown>(key, true) !== false;
+
+/** The branch of the project history the room `roomId` follows here; "" until
+ *  the room names one or the person follows another after it was renamed. */
+export function readTrunk(settings: SettingsStore, roomId: string): string {
+  const v = settings.get<unknown>(TRUNKS_KEY, null);
+  const name = isRecord(v) ? v[roomId] : undefined;
+  return typeof name === "string" ? name : "";
+}
+
+export function writeTrunk(settings: SettingsStore, roomId: string, name: string): void {
+  const v = settings.get<unknown>(TRUNKS_KEY, null);
+  const trunks: Record<string, string> = {};
+  if (isRecord(v)) for (const [k, n] of Object.entries(v)) if (typeof n === "string") trunks[k] = n;
+  settings.set(TRUNKS_KEY, { ...trunks, [roomId]: name });
+}
 
 /** A `turn:` or `turns:` address, or null. */
 export function turnAddress(input: string): string | null {

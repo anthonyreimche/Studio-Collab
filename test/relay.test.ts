@@ -148,7 +148,7 @@ function connect(base: string, room = ROOM): Promise<Client> {
 describe("Node relay over HTTP", () => {
   it("answers its health check", async () => {
     const { http } = await startRelay();
-    expect(await (await fetch(`${http}/v1/health`)).json()).toEqual({ ok: true, protocol: 1 });
+    expect(await (await fetch(`${http}/v1/health`)).json()).toEqual({ ok: true, protocol: 2 });
   });
 
   it("takes entries and hands them back from a number on", async () => {
@@ -211,7 +211,7 @@ describe("Node relay over WebSockets", () => {
     await fetch(`${http}/v1/rooms/${ROOM}/entries`, { method: "POST", headers: auth(), body: JSON.stringify({ entries: ["s1.a", "s1.b", "s1.c"] }) });
     const ben = await connect(ws);
     ben.send({ type: "hello", token: TOKEN, after: 2, member: BEN });
-    expect(await ben.next("welcome")).toMatchObject({ head: 3, protocol: 1 });
+    expect(await ben.next("welcome")).toMatchObject({ head: 3, protocol: 2 });
     expect(await ben.next("entries")).toEqual({ type: "entries", entries: [{ seq: 3, data: "s1.c" }], head: 3 });
   });
 

@@ -1,7 +1,7 @@
 // A FolderLike over a real folder on disk, for the folder transport's tests,
 // counting reads so a test can see what a poll touched.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FolderEntry, FolderLike } from "../../src/transport/folder-like";
 
@@ -39,6 +39,16 @@ export function nodeFolder(path: string, reads: string[] = []): CountingFolder {
     },
     async writeText(name, text) {
       writeFileSync(join(path, name), text);
+    },
+    async writeLines(name, lines) {
+      writeFileSync(join(path, name), "");
+      for await (const line of lines) appendFileSync(join(path, name), `${line}\n`);
+    },
+    async size(name) {
+      return statSync(join(path, name), { throwIfNoEntry: false })?.size ?? null;
+    },
+    async remove(name) {
+      rmSync(join(path, name), { force: true });
     },
   };
 }

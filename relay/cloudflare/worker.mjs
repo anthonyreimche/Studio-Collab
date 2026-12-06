@@ -10,6 +10,8 @@ import { Room } from "../shared/room.mjs";
 const ENTRY_PREFIX = "e:";
 const entryKey = (seq) => `${ENTRY_PREFIX}${String(seq).padStart(12, "0")}`;
 const PUT_BATCH = 120;
+/** Durable Object storage deletes at most 128 keys a call. */
+const DELETE_BATCH = 128;
 
 /** A room store over Durable Object storage. */
 export function durableStore(storage) {
@@ -32,6 +34,18 @@ export function durableStore(storage) {
       const found = await storage.list({ prefix: ENTRY_PREFIX, start: entryKey(after + 1), limit });
       return [...found].map(([key, data]) => ({ seq: Number(key.slice(ENTRY_PREFIX.length)), data }));
     },
+    async drop(through, limit) {
+      let bytes = 0;
+      let count = 0;
+      while (count < limit) {
+        const found = await storage.list({ prefix: ENTRY_PREFIX, end: entryKey(through + 1), limit: DELETE_BATCH });
+        if (found.size === 0) return { bytes, count, more: false };
+        for (const data of found.values()) bytes += new TextEncoder().encode(String(data)).length;
+        count += found.size;
+        await storage.delete([...found.keys()]);
+      }
+      return { bytes, count, more: true };
+    },
   };
 }
 
@@ -52,11 +66,11 @@ export class RelayRoom {
   }
 
   broadcast(items) {
-    for (const { message, except } of items ?? []) {
+    for (const { message, except, to } of items ?? []) {
       const text = JSON.stringify(message);
       for (const socket of this.ctx.getWebSockets()) {
         const session = socket.deserializeAttachment();
-        if (session?.authed && session.member !== except) socket.send(text);
+        if (session?.authed && session.member !== except && (to === undefined || session.member === to)) socket.send(text);
       }
     }
   }

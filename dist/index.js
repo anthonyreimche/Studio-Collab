@@ -124,16 +124,31 @@ function te(e) {
 	if (S(e)) for (let [n, r] of Object.entries(e)) C(r) && (t[n] = r);
 	return t;
 }
-function ne(e, t) {
+function ne(e) {
+	let t = {};
+	if (S(e)) for (let [n, r] of Object.entries(e)) n && C(n, 64) && w(r) && (t[n] = r);
+	return t;
+}
+function re(e, t) {
 	return !Array.isArray(e.regs) || !e.regs.every(ee) ? null : {
 		v: 1,
 		kind: "state",
 		by: t,
 		regs: e.regs,
-		fp: te(e.fp)
+		fp: te(e.fp),
+		seen: ne(e.seen)
 	};
 }
-function re(e, t) {
+function ie(e, t) {
+	return !C(e.to, 64) || e.to === "" || !("body" in e) || !E(e.body) ? null : {
+		v: 1,
+		kind: "parcel",
+		by: t,
+		to: e.to,
+		body: e.body
+	};
+}
+function ae(e, t) {
 	return !w(e.seq) || !_(e.at) || e.at[1] !== t || !Array.isArray(e.ch) || !e.ch.every(D) ? null : {
 		v: 1,
 		kind: "ops",
@@ -142,10 +157,11 @@ function re(e, t) {
 		seq: e.seq,
 		at: e.at,
 		ch: e.ch,
-		fp: te(e.fp)
+		fp: te(e.fp),
+		...e.quiet === !0 ? { quiet: !0 } : {}
 	};
 }
-function ie(e, t) {
+function oe(e, t) {
 	return typeof e.wall != "number" || !Number.isFinite(e.wall) ? null : {
 		v: 1,
 		kind: "presence",
@@ -156,32 +172,60 @@ function ie(e, t) {
 		photo: C(e.photo, 2048) ? e.photo : "",
 		editing: e.editing === !0,
 		wall: e.wall,
-		app: C(e.app, 32) ? e.app : ""
+		app: C(e.app, 32) ? e.app : "",
+		seen: ne(e.seen),
+		...e.left === !0 ? { left: !0 } : {},
+		...typeof e.every == "number" && Number.isInteger(e.every) && e.every >= 1e3 && e.every <= 6e5 ? { every: e.every } : {}
 	};
 }
-function ae(e) {
-	return !S(e) || e.v !== 1 || !C(e.by, 64) || e.by === "" ? null : e.kind === "ops" ? re(e, e.by) : e.kind === "presence" ? ie(e, e.by) : e.kind === "state" ? ne(e, e.by) : null;
+function se(e) {
+	return !S(e) || e.v !== 1 || !C(e.by, 64) || e.by === "" ? null : e.kind === "ops" ? ae(e, e.by) : e.kind === "presence" ? oe(e, e.by) : e.kind === "state" ? re(e, e.by) : e.kind === "parcel" ? ie(e, e.by) : null;
 }
 //#endregion
 //#region src/settings.ts
-var O = "studio-collab", oe = "profile", se = "room", ce = "members", le = "autoStage", ue = "realtime", de = "room-code", fe = (e) => typeof e == "object" && !!e && !Array.isArray(e), k = (e) => typeof e == "string" ? e : "", pe = (e) => y.some((t) => t === e);
-function me(e) {
-	let t = e.get(oe, null);
-	return fe(t) ? {
-		name: k(t.name).slice(0, 80),
-		role: pe(t.role) ? t.role : ""
+var O = "studio-collab", ce = "profile", le = "room", ue = "members", de = "autoStage", fe = "realtime", pe = "trunks", me = "historyName", he = "badgeStage", ge = "badgeAssignee", _e = "notesOnPhoto", ve = [
+	{
+		key: me,
+		label: "Use my Studio Collab name for project history",
+		type: "boolean",
+		default: !0
+	},
+	{
+		key: he,
+		label: "Show each photo's stage on its thumbnail",
+		type: "boolean",
+		default: !0
+	},
+	{
+		key: ge,
+		label: "Show who a photo is sent to on its thumbnail",
+		type: "boolean",
+		default: !0
+	},
+	{
+		key: _e,
+		label: "Show review notes on the photo in Develop",
+		type: "boolean",
+		default: !0
+	}
+], ye = "room-code", k = (e) => typeof e == "object" && !!e && !Array.isArray(e), A = (e) => typeof e == "string" ? e : "", be = (e) => y.some((t) => t === e);
+function xe(e) {
+	let t = e.get(ce, null);
+	return k(t) ? {
+		name: A(t.name).slice(0, 80),
+		role: be(t.role) ? t.role : ""
 	} : {
 		name: "",
 		role: ""
 	};
 }
-function he(e, t) {
-	e.set(oe, {
+function Se(e, t) {
+	e.set(ce, {
 		name: t.name.slice(0, 80),
 		role: t.role
 	});
 }
-function ge(e) {
+function Ce(e) {
 	let t;
 	try {
 		t = new URL(e.trim());
@@ -190,92 +234,104 @@ function ge(e) {
 	}
 	return t.protocol !== "https:" || t.username || t.password || t.search || t.hash ? null : `${t.origin}${t.pathname.replace(/\/+$/, "")}`;
 }
-var _e = (e) => new URL(e).origin.replace(/^https:/, "wss:");
-function ve(e) {
-	let t = e.get(se, null);
-	if (!fe(t)) return null;
-	let n = t.keychain === !0, r = n ? "" : c(k(t.code));
+var we = (e) => new URL(e).origin.replace(/^https:/, "wss:");
+function Te(e) {
+	let t = e.get(le, null);
+	if (!k(t)) return null;
+	let n = t.keychain === !0, r = n ? "" : c(A(t.code));
 	if (r === null) return null;
 	let i = {
 		code: r,
 		keychain: n,
-		project: k(t.project)
+		project: A(t.project)
 	};
-	if (t.transport === "folder" && k(t.folderToken)) return {
+	if (t.transport === "folder" && A(t.folderToken)) return {
 		...i,
 		transport: "folder",
-		folderToken: k(t.folderToken),
-		folderLabel: k(t.folderLabel)
+		folderToken: A(t.folderToken),
+		folderLabel: A(t.folderLabel)
 	};
-	let a = ge(k(t.relayUrl));
+	let a = Ce(A(t.relayUrl));
 	return t.transport === "relay" && a ? {
 		...i,
 		transport: "relay",
 		relayUrl: a
 	} : null;
 }
-function ye(e, t) {
-	e.set(se, t);
+function Ee(e, t) {
+	e.set(le, t);
 }
-function be(e, t) {
-	let n = e.get(ce, {}), r = {};
-	if (fe(n)) for (let [e, t] of Object.entries(n)) typeof t == "string" && /^[0-9a-f]{16}$/.test(t) && (r[e] = t);
+function De(e, t) {
+	let n = e.get(ue, {}), r = {};
+	if (k(n)) for (let [e, t] of Object.entries(n)) typeof t == "string" && /^[0-9a-f]{16}$/.test(t) && (r[e] = t);
 	let i = r[t];
 	if (i) return i;
 	let a = [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].map((e) => e.toString(16).padStart(2, "0")).join("");
-	return e.set(ce, {
+	return e.set(ue, {
 		...r,
 		[t]: a
 	}), a;
 }
-var xe = (e) => e.get(le, !0) !== !1;
-function Se(e) {
+var Oe = (e) => e.get(de, !0) !== !1, ke = (e, t) => e.get(t, !0) !== !1;
+function Ae(e, t) {
+	let n = e.get(pe, null), r = k(n) ? n[t] : void 0;
+	return typeof r == "string" ? r : "";
+}
+function je(e, t, n) {
+	let r = e.get(pe, null), i = {};
+	if (k(r)) for (let [e, t] of Object.entries(r)) typeof t == "string" && (i[e] = t);
+	e.set(pe, {
+		...i,
+		[t]: n
+	});
+}
+function Me(e) {
 	let t = e.trim();
 	return /^turns?:[^\s'"]+$/i.test(t) ? t : null;
 }
-function Ce(e) {
-	let t = e.get(ue, null);
-	if (!fe(t)) return {
+function Ne(e) {
+	let t = e.get(fe, null);
+	if (!k(t)) return {
 		publicSignalling: !0,
 		turn: null
 	};
-	let n = fe(t.turn) ? t.turn : null, r = n ? Se(k(n.url)) : null;
+	let n = k(t.turn) ? t.turn : null, r = n ? Me(A(n.url)) : null;
 	return {
 		publicSignalling: t.publicSignalling !== !1,
 		turn: n && r ? {
 			url: r,
-			username: k(n.username),
-			credential: k(n.credential)
+			username: A(n.username),
+			credential: A(n.credential)
 		} : null
 	};
 }
-function we(e, t) {
-	e.set(ue, t);
+function Pe(e, t) {
+	e.set(fe, t);
 }
 //#endregion
 //#region src/sync/catalog-sync.ts
-var Te = [
+var Fe = [
 	"shot",
 	"culled",
 	"edited",
 	"exported"
-], Ee = [
+], Ie = [
 	"none",
 	"pick",
 	"reject"
-], De = [
+], Le = [
 	"none",
 	"red",
 	"yellow",
 	"green",
 	"blue",
 	"purple"
-], Oe = (e) => typeof e == "string" && Ee.some((t) => t === e), ke = (e) => typeof e == "string" && De.some((t) => t === e), Ae = (e) => typeof e == "number" && Number.isInteger(e) && e >= 0 && e <= 5, je = (e) => typeof e == "string" && Te.some((t) => t === e), Me = (e) => je(e) ? Te.indexOf(e) : 0;
-function Ne(e) {
+], Re = (e) => typeof e == "string" && Ie.some((t) => t === e), ze = (e) => typeof e == "string" && Le.some((t) => t === e), Be = (e) => typeof e == "number" && Number.isInteger(e) && e >= 0 && e <= 5, Ve = (e) => typeof e == "string" && Fe.some((t) => t === e), He = (e) => Ve(e) ? Fe.indexOf(e) : 0, Ue = 20, We = 100, Ge = "Original", Ke = (e) => e === "rating" || e === "flag" || e === "label" || e.startsWith("kw/");
+function j(e) {
 	let t = e.relPath.replace(/\\/g, "/").normalize("NFC");
 	return e.copyOf ? `p:${t}#copy:${e.copyName ?? "copy"}` : `p:${t}`;
 }
-function Pe(e) {
+function qe(e) {
 	return [
 		e.filename,
 		e.fileSize,
@@ -283,31 +339,31 @@ function Pe(e) {
 		e.exif.subSecTimeOriginal ?? ""
 	].join("|");
 }
-var A = (e) => JSON.stringify(e ?? null);
-function Fe(e) {
-	return e === null || typeof e == "string" || typeof e == "boolean" ? !0 : typeof e == "number" ? Number.isFinite(e) : Array.isArray(e) ? e.every(Fe) : typeof e == "object" && e !== void 0 && Object.values(e).every(Fe);
+var Je = (e) => JSON.stringify(e ?? null), Ye = (e) => typeof e == "object" && !!e && !Array.isArray(e);
+function M(e, t) {
+	let n = (e, t) => Ye(t) ? Object.fromEntries(Object.entries(t).sort(([e], [t]) => e < t ? -1 : +(e > t))) : t;
+	return JSON.stringify(e ?? null, n) === JSON.stringify(t ?? null, n);
 }
-function Ie(e) {
-	return typeof e.exposure == "number";
+function Xe(e) {
+	return e === null || typeof e == "string" || typeof e == "boolean" ? !0 : typeof e == "number" ? Number.isFinite(e) : Array.isArray(e) ? e.every(Xe) : typeof e == "object" && e !== void 0 && Object.values(e).every(Xe);
 }
-function Le(e, t) {
-	let n = {};
-	for (let [r, i] of Object.entries(e)) n[r.slice(t.length)] = i;
-	return n;
-}
-var Re = class {
+var Ze = class {
 	opts;
 	byKey = /* @__PURE__ */ new Map();
 	byFingerprint = /* @__PURE__ */ new Map();
 	keyOf = /* @__PURE__ */ new Map();
 	indexedFrom = null;
-	aliases = /* @__PURE__ */ new Map();
+	links = null;
 	lastSeen = /* @__PURE__ */ new Map();
 	settleTimer = null;
 	editTimers = /* @__PURE__ */ new Map();
 	unsubscribe = null;
 	running = !1;
+	paused = !1;
+	seedOnResume = !1;
+	resuming = null;
 	startup = [];
+	offline = [];
 	writing = /* @__PURE__ */ new Map();
 	deferred = /* @__PURE__ */ new Set();
 	oversized = /* @__PURE__ */ new Set();
@@ -320,16 +376,69 @@ var Re = class {
 		return this.opts.engine.state;
 	}
 	recordOfflineChanges() {
-		if (!this.opts.engine.firstJoin) for (let e of this.opts.catalog.photos()) this.recordMetadata(e, !1);
+		this.opts.engine.needsSeed || this.paused || (this.offline = this.opts.catalog.photos().map((e) => ({
+			photo: e,
+			changes: this.metadataChanges(e, !1)
+		})).filter((e) => e.changes.length > 0));
 	}
 	async begin() {
 		await this.opts.engine.idle(), this.reindex(), this.running = !0;
-		let e = this.startup;
-		this.startup = [], this.applied(e);
-		let t = this.opts.engine.firstJoin, n = this.opts.catalog.photos();
-		for (let e of n) t && this.recordMetadata(e, !0), this.lastSeen.set(e.id, e);
-		if (t) for (let e of n) await this.recordEdit(e.id, !0);
-		this.unsubscribe = this.opts.catalog.onPhotosChange(() => this.scheduleSettle());
+		let e = this.offline;
+		if (this.offline = [], this.paused) {
+			this.seedOnResume = this.opts.engine.needsSeed, this.unsubscribe = this.opts.catalog.onPhotosChange(() => this.scheduleSettle());
+			return;
+		}
+		let t = this.opts.catalog.photos();
+		for (let e of t) this.lastSeen.set(e.id, e);
+		for (let { photo: t, changes: n } of e) this.recordPhoto(t, n.filter(([, e, n]) => !this.holds(t.id, e) || !M(this.value(t.id, e), n)));
+		await this.opts.engine.idle();
+		let n = this.startup;
+		this.startup = [], this.applied(n), this.opts.engine.needsSeed && await this.seed(t), this.unsubscribe = this.opts.catalog.onPhotosChange(() => this.scheduleSettle());
+	}
+	async seed(e) {
+		for (let t of e) this.recordPhoto(t, this.metadataChanges(t, !0), !0);
+		for (let t of e) await this.storeEdit(t.id, !0);
+		this.opts.engine.seeded();
+	}
+	pause() {
+		this.settleTimer && (clearTimeout(this.settleTimer), this.settleTimer = null, this.settle()), this.paused = !0;
+		for (let e of this.editTimers.values()) clearTimeout(e);
+		this.editTimers.clear();
+	}
+	isPaused() {
+		return this.paused;
+	}
+	async resume() {
+		if (!this.paused) return;
+		this.paused = !1, this.startup = [], this.editBase.clear(), this.deferred.clear(), this.reindex();
+		let e = this.opts.catalog.photos();
+		for (let t of e) this.lastSeen.set(t.id, t);
+		if (!this.running) return;
+		let t = this.restoreRoom(e);
+		this.resuming = t;
+		try {
+			await t;
+		} finally {
+			this.resuming === t && (this.resuming = null);
+		}
+		this.notify();
+	}
+	async restoreRoom(e) {
+		await Promise.all(e.map((e) => this.writeRemote(e))), this.seedOnResume && (this.seedOnResume = !1, await this.seed(this.opts.catalog.photos()));
+		let t = e.filter((e) => this.holdsEdit(e.id));
+		for (let e = 0; e < t.length; e += Ue) {
+			if (e > 0 && await new Promise((e) => setTimeout(e, We)), this.paused || !this.running) return;
+			await Promise.all(t.slice(e, e + Ue).map((e) => this.applyEdit(e.id)));
+		}
+	}
+	holdsEdit(e) {
+		return this.entitiesFor(e).some((e) => Object.keys(this.state.fields(e, "e/")).length > 0);
+	}
+	bagDefault(e) {
+		return this.opts.catalog.bagDefault?.(e);
+	}
+	isComputed(e) {
+		return this.opts.catalog.isComputed?.(e) === !0;
 	}
 	stop() {
 		this.running = !1, this.unsubscribe?.(), this.settleTimer && clearTimeout(this.settleTimer);
@@ -344,33 +453,82 @@ var Re = class {
 	reindex() {
 		let e = this.opts.catalog.photos();
 		if (e !== this.indexedFrom) {
-			this.indexedFrom = e, this.byKey = /* @__PURE__ */ new Map(), this.byFingerprint = /* @__PURE__ */ new Map(), this.keyOf = /* @__PURE__ */ new Map();
+			this.indexedFrom = e, this.links = null, this.byKey = /* @__PURE__ */ new Map(), this.byFingerprint = /* @__PURE__ */ new Map(), this.keyOf = /* @__PURE__ */ new Map();
 			for (let t of e) {
-				let e = Ne(t);
+				let e = j(t);
 				if (this.byKey.set(e, t.id), this.keyOf.set(t.id, e), t.copyOf) continue;
-				let n = Pe(t);
+				let n = qe(t);
 				this.byFingerprint.set(n, [...this.byFingerprint.get(n) ?? [], t.id]);
 			}
 		}
 	}
+	linked() {
+		if (this.reindex(), this.links) return this.links;
+		let e = {
+			photoOf: /* @__PURE__ */ new Map(),
+			entitiesOf: /* @__PURE__ */ new Map()
+		};
+		for (let [t, n] of this.state.fingerprints) {
+			let r = this.byKey.has(t) ? void 0 : this.byFingerprint.get(n);
+			r?.length === 1 && (e.photoOf.set(t, r[0]), e.entitiesOf.set(r[0], [...e.entitiesOf.get(r[0]) ?? [], t]));
+		}
+		return this.links = e, e;
+	}
 	photoIdFor(e) {
-		this.reindex();
-		let t = this.byKey.get(e) ?? this.aliases.get(e);
-		if (t) return t;
-		let n = this.state.fingerprints.get(e), r = n ? this.byFingerprint.get(n) : void 0;
-		if (r?.length === 1) return this.aliases.set(e, r[0]), r[0];
+		return this.reindex(), this.byKey.get(e) ?? this.linked().photoOf.get(e);
 	}
 	keyFor(e) {
 		return this.reindex(), this.keyOf.get(e);
 	}
 	entitiesFor(e) {
-		let t = this.keyFor(e), n = [...this.aliases].filter(([, t]) => t === e).map(([e]) => e);
-		return t ? [t, ...n] : n;
+		let t = this.keyFor(e), n = this.linked().entitiesOf.get(e) ?? [];
+		return t ? [t, ...n] : [...n];
+	}
+	newest(e, t) {
+		let n = /* @__PURE__ */ new Map();
+		for (let r of this.entitiesFor(e)) for (let [e, i] of Object.entries(this.state.fields(r, t))) {
+			let t = this.state.stamp(r, e), a = n.get(e);
+			(!a || g(t, a.stamp)) && n.set(e, {
+				value: i,
+				stamp: t
+			});
+		}
+		return n;
+	}
+	photoFields(e, t) {
+		let n = {};
+		for (let [r, { value: i }] of this.newest(e, t)) i !== void 0 && (n[r] = i);
+		return n;
+	}
+	photoAuthors(e, t) {
+		let n = {};
+		for (let [r, { stamp: i }] of this.newest(e, t)) i && (n[r] = i[1]);
+		return n;
+	}
+	recordFor(e, t) {
+		let n = [], r = {}, i = new Map(this.opts.catalog.photos().map((e) => [e.id, e]));
+		for (let a of e) {
+			let e = i.get(a);
+			if (!e) continue;
+			let o = j(e);
+			n.push(...t(o, a)), r[o] = qe(e);
+		}
+		this.opts.engine.record(n, r);
 	}
 	value(e, t) {
-		let n = this.keyFor(e);
-		if (n && this.state.has(n, t)) return this.state.value(n, t);
-		for (let n of this.entitiesFor(e)) if (this.state.has(n, t)) return this.state.value(n, t);
+		let n;
+		for (let r of this.entitiesFor(e)) {
+			if (!this.state.has(r, t)) continue;
+			let e = this.state.stamp(r, t);
+			(!n || g(e, n.stamp)) && (n = {
+				value: this.state.value(r, t),
+				stamp: e
+			});
+		}
+		return n?.value;
+	}
+	holds(e, t) {
+		return this.entitiesFor(e).some((e) => this.state.has(e, t));
 	}
 	editAuthor(e) {
 		let t = this.opts.engine.memberId, n;
@@ -382,7 +540,7 @@ var Re = class {
 	}
 	stageOf(e) {
 		let t = this.value(e, "stage");
-		return je(t) ? t : "shot";
+		return Ve(t) ? t : "shot";
 	}
 	scheduleSettle() {
 		this.running && !this.settleTimer && (this.settleTimer = setTimeout(() => {
@@ -390,99 +548,106 @@ var Re = class {
 		}, this.opts.settleMs ?? 250));
 	}
 	settle() {
-		if (!this.running) return;
+		if (!this.running || this.paused) return;
 		let e = this.opts.catalog.photos(), t = /* @__PURE__ */ new Map();
 		for (let n of e) if (this.writing.has(n.id)) {
 			let e = this.lastSeen.get(n.id);
 			e && t.set(n.id, e);
-		} else t.set(n.id, n), this.lastSeen.get(n.id) !== n && this.recordMetadata(n, !1);
+		} else t.set(n.id, n), this.lastSeen.get(n.id) !== n && this.recordPhoto(n, this.metadataChanges(n, !1));
 		this.lastSeen = t;
 	}
-	recordMetadata(e, t) {
-		let n = Ne(e), r = [], i = (e, i, a) => {
-			let o = this.state.has(n, e);
-			(o || !a) && (!o || !t && A(this.state.value(n, e)) !== A(i)) && r.push([
+	metadataChanges(e, t) {
+		let n = j(e), r = [], i = (i, a, o) => {
+			let s = this.holds(e.id, i);
+			(s || !o) && (s && (t || M(this.value(e.id, i), a)) || r.push([
 				n,
-				e,
-				i
-			]);
+				i,
+				a
+			]));
 		};
 		i("rating", e.rating, e.rating === 0), i("flag", e.flag, e.flag === "none"), i("label", e.colorLabel, e.colorLabel === "none");
 		let a = new Set(e.keywords);
 		for (let e of a) i(`kw/${e}`, !0, !1);
-		for (let [e, i] of Object.entries(this.state.fields(n, "kw/"))) i === !0 && !a.has(e.slice(3)) && !t && r.push([
+		if (!t) for (let [t, i] of Object.entries(this.photoFields(e.id, "kw/"))) i === !0 && !a.has(t.slice(3)) && r.push([
 			n,
-			e,
+			t,
 			!1
 		]);
-		r.some(([, e]) => e === "rating" || e === "flag" || e === "label") && this.opts.autoStage() && Me(this.state.value(n, "stage")) < Me("culled") && r.push([
-			n,
+		return r;
+	}
+	recordPhoto(e, t, n = !1) {
+		if (t.length === 0) return;
+		let r = j(e), i = t.some(([, e]) => e === "rating" || e === "flag" || e === "label");
+		!n && i && this.opts.autoStage() && He(this.value(e.id, "stage")) < He("culled") && t.push([
+			r,
 			"stage",
 			"culled"
-		]), r.length && this.opts.engine.record(r, { [n]: Pe(e) });
+		]), this.opts.engine.record(t, { [r]: qe(e) }, { quiet: n });
 	}
-	async recordEdit(e, t = !1) {
+	async recordEdit(e) {
+		return await this.resuming, this.storeEdit(e, !1);
+	}
+	async storeEdit(e, t) {
+		if (this.paused) return;
 		let n = this.opts.catalog.photos().find((t) => t.id === e);
 		if (!n) return;
 		let r = this.editBase.get(e), i = await this.opts.catalog.getEditState(e);
-		if (this.editBase.get(e) !== r) return this.recordEdit(e, t);
+		if (this.editBase.get(e) !== r) return this.storeEdit(e, t);
 		let a = i?.stack[i.currentIndex];
-		if (!a) return;
-		let o = Ne(n);
-		if (t && Object.keys(this.state.fields(o, "e/")).length) return;
-		let s = this.baseFor(e, o, i);
-		this.editBase.set(e, a);
-		let c = [], l = !1, u = (e, t, n) => {
-			if (!Fe(t)) return;
-			let r = A(t);
-			r.length > 204800 ? l = !0 : (s ? A(n) !== r : !this.state.has(o, e) || A(this.state.value(o, e)) !== r) && c.push([
+		if (!a || r && a.timestamp === r.timestamp && a.label === r.label) return;
+		let o = j(n), s = this.photoFields(e, "e/");
+		if (t && Object.keys(s).length) return;
+		let c = this.baseFor(e, s, i);
+		if (this.editBase.set(e, a), !c && this.opts.catalog.editedAt && this.opts.catalog.editedAt(e) === void 0) return;
+		let l = [], u = !1, d = !!c && c === r, f = (e, t, n, r) => {
+			Xe(t) && (Je(t).length > 204800 ? u = !0 : c && M(n, t) || !d && r !== void 0 && M(r, t) || l.push([
 				o,
 				e,
 				t
+			]));
+		}, p = new Map(c ? Object.entries(c.params) : []);
+		for (let [e, t] of Object.entries(a.params)) f(`e/p/${e}`, t, p.get(e), s[`e/p/${e}`]);
+		let m = a.paramBag ?? {}, h = (e, t) => e && t in e ? e[t] : this.bagDefault(t), g = (e) => s[`e/b/${e}`] ?? this.bagDefault(e);
+		for (let [e, t] of Object.entries(m)) this.isComputed(e) || f(`e/b/${e}`, t, h(c?.paramBag, e), g(e));
+		let _ = c ? Object.keys(c.paramBag ?? {}) : Object.keys(s).filter((e) => e.startsWith("e/b/")).map((e) => e.slice(4));
+		for (let e of _) {
+			if (e in m || this.isComputed(e)) continue;
+			let t = d ? h(c?.paramBag, e) : s[`e/b/${e}`];
+			t != null && !M(t, this.bagDefault(e)) && l.push([
+				o,
+				`e/b/${e}`,
+				null
 			]);
-		}, d = new Map(s ? Object.entries(s.params) : []);
-		for (let [e, t] of Object.entries(a.params)) u(`e/p/${e}`, t, d.get(e));
-		let f = a.paramBag ?? {};
-		for (let [e, t] of Object.entries(f)) u(`e/b/${e}`, t, s?.paramBag?.[e]);
-		if (s) for (let e of Object.keys(s.paramBag ?? {})) e in f || c.push([
-			o,
-			`e/b/${e}`,
-			null
-		]);
-		else for (let [e, t] of Object.entries(this.state.fields(o, "e/b/"))) t !== null && !(e.slice(4) in f) && c.push([
-			o,
-			e,
-			null
-		]);
-		l ? this.oversized.add(e) : this.oversized.delete(e), c.length !== 0 && (this.opts.autoStage() && Me(this.state.value(o, "stage")) < Me("edited") && c.push([
+		}
+		u ? this.oversized.add(e) : this.oversized.delete(e), l.length !== 0 && (!t && this.opts.autoStage() && He(this.value(e, "stage")) < He("edited") && l.push([
 			o,
 			"stage",
 			"edited"
-		]), this.opts.engine.record(c, { [o]: Pe(n) }));
+		]), this.opts.engine.record(l, { [o]: qe(n) }, { quiet: t }));
 	}
 	baseFor(e, t, n) {
-		if (Object.keys(this.state.fields(t, "e/p/")).length) return this.editBase.get(e) ?? n.stack[n.currentIndex - 1];
+		if (Object.keys(t).some((e) => e.startsWith("e/p/"))) return this.editBase.get(e) ?? n.stack[n.currentIndex - 1];
 	}
 	markExported(e) {
 		let t = this.opts.catalog.photos().find((t) => t.id === e);
 		if (!t || !this.opts.autoStage()) return;
-		let n = Ne(t);
-		this.state.value(n, "stage") !== "exported" && this.opts.engine.record([[
+		let n = j(t);
+		this.value(e, "stage") !== "exported" && this.opts.engine.record([[
 			n,
 			"stage",
 			"exported"
-		]], { [n]: Pe(t) });
+		]], { [n]: qe(t) });
 	}
 	setStage(e, t) {
 		for (let n of e) {
 			let e = this.opts.catalog.photos().find((e) => e.id === n);
 			if (!e) continue;
-			let r = Ne(e);
+			let r = j(e);
 			this.opts.engine.record([[
 				r,
 				"stage",
 				t
-			]], { [r]: Pe(e) });
+			]], { [r]: qe(e) });
 		}
 	}
 	applied(e, t = !1) {
@@ -490,19 +655,24 @@ var Re = class {
 			this.startup.push(...e);
 			return;
 		}
-		let n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set();
-		for (let i of e) {
-			if (!i.entity.startsWith("p:")) continue;
-			let e = this.photoIdFor(i.entity);
-			e && (i.field.startsWith("e/") ? t || r.add(e) : n.add(e));
+		if (this.links = null, this.paused) {
+			this.notify();
+			return;
 		}
-		let i = new Map(this.opts.catalog.photos().map((e) => [e.id, e]));
-		for (let e of n) {
-			let t = i.get(e);
-			t && this.writeRemote(t);
+		let n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set(), i = /* @__PURE__ */ new Set(), a = !1;
+		for (let o of e) {
+			if (!o.entity.startsWith("p:")) continue;
+			let e = this.photoIdFor(o.entity);
+			e && (o.field.startsWith("e/") ? t || r.add(e) : Ke(o.field) ? (n.add(e), i.add(o.by)) : a = !0);
 		}
+		let o = new Map(this.opts.catalog.photos().map((e) => [e.id, e])), s = [...n].flatMap((e) => o.get(e) ?? []);
+		s.length && this.writeBatch(s, [...i]);
 		for (let e of r) this.scheduleEdit(e);
-		(n.size || r.size) && this.notify();
+		(n.size || r.size || a) && this.notify();
+	}
+	writeBatch(e, t) {
+		let n = () => Promise.all(e.map((e) => this.writeRemote(e))), r = this.opts.catalog.groupUndo, i = this.opts.undoLabel?.(t) ?? "changes from the team";
+		return r ? r.call(this.opts.catalog, i, n) : n();
 	}
 	async writeRemote(e) {
 		this.writing.set(e.id, (this.writing.get(e.id) ?? 0) + 1);
@@ -515,87 +685,937 @@ var Re = class {
 	}
 	async writeValues(e) {
 		let t = this.opts.catalog, n = this.value(e.id, "rating");
-		Ae(n) && n !== e.rating && await t.setRating(e.id, n);
+		Be(n) && n !== e.rating && await t.setRating(e.id, n);
 		let r = this.value(e.id, "flag");
-		Oe(r) && r !== e.flag && await t.setFlag(e.id, r);
+		Re(r) && r !== e.flag && await t.setFlag(e.id, r);
 		let i = this.value(e.id, "label");
-		ke(i) && i !== e.colorLabel && await t.setColorLabel(e.id, i);
-		let a = new Set(e.keywords), o = {};
-		for (let t of this.entitiesFor(e.id).reverse()) Object.assign(o, this.state.fields(t, "kw/"));
-		for (let [n, r] of Object.entries(o)) {
+		ze(i) && i !== e.colorLabel && await t.setColorLabel(e.id, i);
+		let a = new Set(e.keywords);
+		for (let [n, r] of Object.entries(this.photoFields(e.id, "kw/"))) {
 			let i = n.slice(3);
 			r === !0 && !a.has(i) && await t.addKeyword(e.id, i), r === !1 && a.has(i) && await t.removeKeyword(e.id, i);
 		}
 	}
-	scheduleEdit(e) {
-		this.editTimers.has(e) || this.editTimers.set(e, setTimeout(() => {
+	scheduleEdit(e, t = 0) {
+		this.editTimers.has(e) || this.paused || this.editTimers.set(e, setTimeout(() => {
 			this.editTimers.delete(e), this.opts.catalog.editingPhotoId() === e ? this.holdEdit(e) : this.applyEdit(e);
-		}, this.opts.settleMs ?? 250));
+		}, (this.opts.settleMs ?? 250) + t));
 	}
 	async holdEdit(e) {
 		let t = await this.mergedEdit(e);
 		if (t) {
-			if (t.unchanged && t.current) {
-				if (this.editBase.set(e, t.current), !this.deferred.delete(e)) return;
+			if (t.unchanged) {
+				if (t.current && this.editBase.set(e, t.current), !this.deferred.delete(e)) return;
 			} else this.deferred.add(e);
 			this.notify();
 		}
 	}
 	async mergedEdit(e) {
-		if (!(this.keyFor(e) ?? this.entitiesFor(e)[0])) return;
-		let t = {};
-		for (let n of [...this.entitiesFor(e)].reverse()) Object.assign(t, this.state.fields(n, "e/"));
-		let n = Le(Object.fromEntries(Object.entries(t).filter(([e]) => e.startsWith("e/p/"))), "e/p/"), r = Le(Object.fromEntries(Object.entries(t).filter(([e]) => e.startsWith("e/b/"))), "e/b/"), i = await this.opts.catalog.getEditState(e), a = i?.stack[i.currentIndex], o;
-		if (a) o = {
-			...a.params,
-			...n
-		};
-		else if (Ie(n)) o = n;
-		else return;
-		let s = { ...a?.paramBag ?? {} };
-		for (let [e, t] of Object.entries(r)) t === null ? delete s[e] : s[e] = t;
-		let c = !!a && A(a.params) === A(o) && A(a.paramBag ?? {}) === A(s);
+		if (this.entitiesFor(e).length === 0) return;
+		let t = await this.opts.catalog.getEditState(e), n = t?.stack[t.currentIndex], r = n ?? await this.opts.catalog.getLook(e), i = new Map(Object.entries(r.params)), a = { ...r.paramBag ?? {} }, o = (e) => e in a ? a[e] : this.bagDefault(e), s = {}, c = [];
+		for (let [t, { value: n, stamp: r }] of this.newest(e, "e/")) {
+			if (n === void 0) continue;
+			let e = t.slice(4);
+			if (t.startsWith("e/p/")) {
+				if (M(i.get(e), n)) continue;
+				s[e] = n;
+			} else if (t.startsWith("e/b/")) {
+				if (this.isComputed(e) || (n === null ? !(e in a) : M(o(e), n))) continue;
+				let t = n !== null || !M(a[e], this.bagDefault(e));
+				if (n === null ? delete a[e] : a[e] = n, !t) continue;
+			} else continue;
+			r && c.push(r);
+		}
+		let l = this.opts.engine.memberId, u = [...new Set(c.sort((e, t) => g(e, t) ? -1 : +!!g(t, e)).map((e) => e[1]))].filter((e) => e !== l);
 		return {
-			edit: i,
-			current: a,
-			params: o,
-			paramBag: s,
-			unchanged: c
+			edit: t,
+			current: n,
+			look: r,
+			params: {
+				...r.params,
+				...s
+			},
+			paramBag: a,
+			authors: u,
+			unchanged: c.length === 0
 		};
 	}
 	async applyEdit(e) {
 		this.deferred.delete(e);
 		let t = await this.mergedEdit(e);
 		if (!t) return;
-		let { edit: n, current: r, params: i, paramBag: a } = t;
-		if (t.unchanged && r) {
-			this.editBase.set(e, r), this.notify();
+		let { edit: n, current: r, look: i, params: a, paramBag: o, authors: s } = t;
+		if (t.unchanged) {
+			r && this.editBase.set(e, r), this.notify();
 			return;
 		}
-		let o = {
-			timestamp: (this.opts.now ?? Date.now)(),
-			label: this.opts.stepLabel(),
-			params: i,
-			paramBag: a
-		}, s = n ? [...n.stack.slice(0, n.currentIndex + 1), o] : [o];
-		this.editBase.set(e, o), await this.opts.catalog.putEditState({
+		let c = (this.opts.now ?? Date.now)(), l = {
+			timestamp: c,
+			label: this.opts.stepLabel(s),
+			params: a,
+			paramBag: o
+		}, u = n ? n.stack.slice(0, n.currentIndex + 1) : [], d = [...u.length ? u : [{
+			timestamp: c,
+			label: Ge,
+			params: i.params,
+			paramBag: i.paramBag ?? {}
+		}], l];
+		this.editBase.set(e, l), await this.opts.catalog.putEditState({
 			photoId: e,
-			stack: s,
-			currentIndex: s.length - 1
+			stack: d,
+			currentIndex: d.length - 1
 		}), this.notify();
 	}
 	flushDeferred() {
 		let e = this.opts.catalog.editingPhotoId();
 		for (let t of [...this.deferred]) t !== e && this.applyEdit(t);
 	}
-}, ze = /^c:([0-9a-f]{8})$/;
-function Be(e) {
+}, Qe = 400, $e = 3, et = 24, tt = 120;
+function nt([e, t, n]) {
+	return t.startsWith("e/") ? [
+		e,
+		t,
+		null
+	] : t.startsWith("n/") ? [
+		e,
+		t,
+		n === null || typeof n == "boolean" ? n : !0
+	] : typeof n == "string" ? [
+		e,
+		t,
+		n.slice(0, tt)
+	] : [
+		e,
+		t,
+		typeof n == "object" && n ? null : n
+	];
+}
+var rt = (e) => Array.isArray(e) && e.length === 3 && typeof e[0] == "string" && typeof e[1] == "string";
+function it(e) {
+	return typeof e == "object" && !!e && "by" in e && "seq" in e && "at" in e && "ch" in e && "phrases" in e && "photos" in e && "keys" in e && typeof e.by == "string" && typeof e.seq == "number" && typeof e.at == "number" && typeof e.phrases == "number" && typeof e.photos == "number" && Array.isArray(e.keys) && e.keys.length <= et && e.keys.every((e) => typeof e == "string") && Array.isArray(e.ch) && e.ch.length <= 4 && e.ch.every(rt);
+}
+var at = /* @__PURE__ */ new Set([
+	"rating",
+	"flag",
+	"label",
+	"stage",
+	"assignee"
+]);
+function ot([e, t, n]) {
+	return e.startsWith("c:branch.") ? t === "deleted" ? `${e}|deleted` : e : e.startsWith("c:") ? `c|${t}|${JSON.stringify(n)}` : at.has(t) ? t : t.startsWith("e/") ? "e" : /^n\/[0-9a-f]{8}$/.test(t) ? n === null ? "n-" : "n+" : t.includes("/r/") ? "nr" : `${t}|${JSON.stringify(n)}`;
+}
+function st(e) {
+	let t = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set();
+	for (let i of e.ch) {
+		i[0].startsWith("p:") && n.add(i[0]);
+		let e = ot(i);
+		r.add(e);
+		let a = t.get(e), o = nt(i);
+		a && at.has(o[1]) && JSON.stringify(a[2]) !== JSON.stringify(o[2]) ? t.set(e, [
+			a[0],
+			a[1],
+			null
+		]) : !a && t.size <= $e && t.set(e, o);
+	}
+	return {
+		by: e.by,
+		seq: e.seq,
+		at: e.at[0],
+		ch: [...t.values()],
+		phrases: r.size,
+		photos: n.size,
+		keys: n.size <= et ? [...n] : []
+	};
+}
+var ct = 3e4;
+function lt(e) {
+	if (e.ch.length !== e.phrases || e.photos === 0) return null;
+	let t = /* @__PURE__ */ new Map();
+	for (let n of e.ch) {
+		if (!n[0].startsWith("p:")) return null;
+		t.set(ot(n), n);
+	}
+	return t;
+}
+function ut(e) {
+	let t = e.keys.length === e.photos ? lt(e) : null;
+	return t ? [...t.keys()].filter((e) => e !== "stage").sort().join("|") : "";
+}
+function dt(e) {
+	let t = e.map((e) => lt(e) ?? /* @__PURE__ */ new Map()), n = [];
+	for (let e of t[0].keys()) {
+		let r = t.map((t) => t.get(e)), i = r[0];
+		if (!i) continue;
+		let a = r.every((e) => e && JSON.stringify(e[2]) === JSON.stringify(i[2]));
+		(e !== "stage" || a) && n.push(a ? i : [
+			i[0],
+			i[1],
+			null
+		]);
+	}
+	let r = [...new Set(e.flatMap((e) => e.keys))];
+	return {
+		...e[0],
+		ch: n,
+		phrases: n.length,
+		photos: r.length,
+		keys: r.length <= et ? r : []
+	};
+}
+function ft(e) {
+	let t = [], n = [], r = /* @__PURE__ */ new Set(), i = () => {
+		n.length && t.push(n.length === 1 ? n[0] : dt(n)), n = [], r = /* @__PURE__ */ new Set();
+	};
+	for (let t of e) {
+		let e = n[n.length - 1], a = ut(t);
+		e && a !== "" && a === ut(n[0]) && t.by === e.by && e.at - t.at <= ct && !t.keys.some((e) => r.has(e)) || i(), n.push(t);
+		for (let e of t.keys) r.add(e);
+	}
+	return i(), t;
+}
+var pt = (e, t) => t.at - e.at || t.seq - e.seq || (e.by < t.by ? 1 : -1), mt = class e {
+	entries = [];
+	ids = /* @__PURE__ */ new Set();
+	max;
+	constructor(e = Qe) {
+		this.max = e;
+	}
+	add(e) {
+		if (e.quiet) return;
+		let t = `${e.by}/${e.seq}`;
+		this.ids.has(t) || (this.ids.add(t), this.take(st(e)));
+	}
+	take(e) {
+		this.entries.push(e), this.entries.sort(pt);
+		for (let e of this.entries.splice(this.max)) this.ids.delete(`${e.by}/${e.seq}`);
+	}
+	list() {
+		return this.entries;
+	}
+	toJSON() {
+		return this.entries;
+	}
+	static fromJSON(t) {
+		let n = new e();
+		if (!Array.isArray(t)) return n;
+		for (let e of t.filter(it)) {
+			let t = `${e.by}/${e.seq}`;
+			n.ids.has(t) || (n.ids.add(t), n.take(e));
+		}
+		return n;
+	}
+}, ht = (e) => e.replace(/^p:/, "").replace(/#copy:.*$/, "").split("/").pop() ?? "", gt = {
+	shot: "Shot",
+	culled: "Culled",
+	edited: "Edited",
+	exported: "Exported"
+};
+function _t(e, t) {
+	let n = t ? "them" : "it";
+	return e === "rating" ? `rated ${n}` : e === "flag" ? `flagged ${n}` : e === "label" ? `labelled ${n}` : e === "stage" ? t ? "changed their stages" : "changed its stage" : t ? "changed who they're sent to" : "changed who it's sent to";
+}
+function vt(e, t, n) {
+	let [r, i, a] = e, o = (e) => a === e, s = n ? "them" : "it";
+	if (r.startsWith("c:branch.")) {
+		let e = t.branchName(r) ?? "a branch";
+		return i === "name" ? `shared the branch “${e}”` : i === "head" ? `updated the branch “${e}”` : i === "deleted" && o(!0) ? `stopped sharing the branch “${e}”` : null;
+	}
+	if (r.startsWith("c:")) return i === "name" ? `named a team collection “${String(a)}”` : i === "deleted" && o(!0) ? "deleted a team collection" : null;
+	if (at.has(i) && a === null) return _t(i, n);
+	if (i === "rating") return a === 0 ? n ? "cleared their ratings" : "cleared its rating" : `rated ${s} ★${String(a)}`;
+	if (i === "flag") return o("pick") ? `picked ${s}` : o("reject") ? `rejected ${s}` : `unflagged ${s}`;
+	if (i === "label") return o("none") ? n ? "cleared their labels" : "cleared its label" : `labelled ${s} ${String(a)}`;
+	if (i.startsWith("kw/")) return `${o(!0) ? "added" : "removed"} “${i.slice(3)}”`;
+	if (i === "stage") return `moved ${s} to ${gt[String(a)] ?? String(a)}`;
+	if (i === "assignee") return a === "" ? `took ${s} off everyone's list` : `sent ${s} to ${a === t.me ? "you" : t.nameOf(String(a))}`;
+	if (i.startsWith("e/")) return n ? "changed their edits" : "changed its edit";
+	if (i.startsWith("col/")) {
+		let e = t.collectionName(i.slice(4)) ?? "a team collection";
+		return o(!0) ? `added ${s} to ${e}` : `took ${s} out of ${e}`;
+	}
+	return /^n\/[0-9a-f]{8}$/.test(i) ? a === null ? "deleted a note" : "left a note" : i.includes("/r/") ? "replied to a note" : i.endsWith("/done") ? o(!0) ? "resolved a note" : "reopened a note" : null;
+}
+function yt(e) {
+	return e.length > 1 ? `${e.slice(0, -1).join(", ")} and ${e[e.length - 1]}` : e[0] ?? "";
+}
+function bt(e, t) {
+	return t === 0 ? `Caught up with what ${yt(e)} changed while you were away.` : `Caught up: ${yt(e)} changed ${t} ${t === 1 ? "photo" : "photos"} while you were away.`;
+}
+function xt(e, t) {
+	let n = [];
+	for (let r of e.ch) {
+		let i = vt(r, t, e.photos > 1);
+		i && !n.includes(i) && n.push(i);
+	}
+	let r = Math.max(e.phrases, n.length) - $e, i = r > 0 ? `${n.slice(0, $e).join(", ")} and ${r} more` : n.join(", ");
+	return {
+		who: e.by === t.me ? "You" : t.nameOf(e.by),
+		what: i,
+		where: e.photos === 1 && e.keys[0] ? ht(e.keys[0]) : e.photos > 1 ? `${e.photos} photos` : "",
+		photos: e.keys
+	};
+}
+//#endregion
+//#region src/sync/assign.ts
+var St = [
+	"culling",
+	"editing",
+	"export"
+], Ct = {
+	culling: "shot",
+	editing: "culled",
+	export: "edited"
+}, wt = (e) => St.some((t) => t === e), Tt = /^[0-9a-f]{16}$/;
+function Et(e, t, n, r = "shot") {
+	let i = [[
+		e,
+		"assignee",
+		t
+	]];
+	return n && He(r) < He(Ct[n]) && i.push([
+		e,
+		"stage",
+		Ct[n]
+	]), i;
+}
+var Dt = (e) => typeof e == "string" && Tt.test(e) ? e : "", Ot = 2e3, kt = "[0-9a-f]{8}", At = /^[0-9a-f]{16}$/, jt = RegExp(`^n/(${kt})$`), Mt = RegExp(`^n/(${kt})/r/(${kt})$`), Nt = RegExp(`^n/(${kt})/done$`), Pt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(4))].map((e) => e.toString(16).padStart(2, "0")).join(""), Ft = (e) => Math.min(Math.max(e, 0), 1);
+function It(e) {
+	let t = e.trim().slice(0, Ot);
+	if (!t) throw Error("A note needs some words");
+	return t;
+}
+var Lt = (e) => typeof e == "object" && !!e && !Array.isArray(e), Rt = (e) => typeof e == "number" && Number.isFinite(e);
+function zt(e, t) {
+	if (!Lt(e) || typeof e.text != "string" || typeof e.by != "string" || !Rt(e.at) || !At.test(e.by) || t !== void 0 && t !== e.by) return null;
+	let n = e.text.trim().slice(0, Ot);
+	return n ? {
+		text: n,
+		by: e.by,
+		at: e.at
+	} : null;
+}
+function Bt(e, t = () => void 0) {
+	let n = /* @__PURE__ */ new Map();
+	for (let [r, i] of Object.entries(e)) {
+		let e = jt.exec(r)?.[1], a = e ? zt(i, t(r)) : null;
+		e && a && Lt(i) && Rt(i.x) && Rt(i.y) && n.set(e, {
+			id: e,
+			x: Ft(i.x),
+			y: Ft(i.y),
+			...a,
+			done: !1,
+			replies: []
+		});
+	}
+	for (let [r, i] of Object.entries(e)) {
+		let e = Mt.exec(r), a = e ? n.get(e[1]) : void 0, o = a ? zt(i, t(r)) : null;
+		e && a && o && a.replies.push({
+			id: e[2],
+			...o
+		});
+		let s = Nt.exec(r), c = s ? n.get(s[1]) : void 0;
+		c && (c.done = i === !0);
+		let l = c?.done ? t(r) : void 0;
+		c && l && (c.resolvedBy = l);
+	}
+	let r = (e, t) => e.at - t.at || (e.id < t.id ? -1 : 1);
+	for (let e of n.values()) e.replies.sort(r);
+	return [...n.values()].sort(r);
+}
+function Vt(e, t, n, r) {
+	let i = Pt(), a = {
+		x: Ft(t.x),
+		y: Ft(t.y),
+		text: It(t.text),
+		by: n,
+		at: r
+	};
+	return {
+		id: i,
+		change: [
+			e,
+			`n/${i}`,
+			a
+		]
+	};
+}
+function Ht(e, t, n, r, i) {
+	return [
+		e,
+		`n/${t}/r/${Pt()}`,
+		{
+			text: It(n),
+			by: r,
+			at: i
+		}
+	];
+}
+var Ut = (e, t, n) => [
+	e,
+	`n/${t}/done`,
+	n
+], Wt = (e, t) => [
+	[
+		e,
+		`n/${t.id}`,
+		null
+	],
+	...t.replies.map((n) => [
+		e,
+		`n/${t.id}/r/${n.id}`,
+		null
+	]),
+	[
+		e,
+		`n/${t.id}/done`,
+		null
+	]
+], Gt = {
+	unavailable: "The project history isn't available in this window.",
+	"not-open": "The project history isn't available in this window.",
+	"no-project": "Open the shoot's folder first.",
+	"not-initialized": "This project has no history yet: start one first.",
+	"read-only-folder": "This project's folder is read-only, so its history can't be changed here.",
+	"read-only-open": "This project is open read-only, so its history can't be changed here.",
+	"main-window-only": "Only the main window changes the project history.",
+	"author-needed": "Give your name first, at the top of this panel: the history records who saved each snapshot.",
+	"not-found": "That branch or snapshot isn't in this project's history any more.",
+	"name-taken": "There's already a branch with that name.",
+	moved: "The history changed while that ran: try again.",
+	"too-new": "That history was made by a newer Safelight.",
+	"too-large": "That's too big to carry.",
+	damaged: "What arrived couldn't be read: ask for it again.",
+	cancelled: "Stopped."
+}, Kt = (e) => Object.prototype.hasOwnProperty.call(Gt, e);
+function qt(e) {
+	return !(e instanceof Error) || !("code" in e) || typeof e.code != "string" ? null : Kt(e.code) ? e.code : null;
+}
+function Jt(e) {
+	let t = qt(e);
+	return (t ? Gt[t] : void 0) ?? (e instanceof Error ? e.message : String(e));
+}
+function Yt(e) {
+	let t = qt(e);
+	return t === "not-found" ? "That branch isn't in their history any more." : t === "too-large" ? "That branch is too big to send this way." : t === "not-initialized" || t === "no-project" ? "Their project has no history open now." : "They couldn't send that branch.";
+}
+function Xt(e) {
+	return e === !1 ? "" : Gt[e] ?? "";
+}
+//#endregion
+//#region src/git/packs.ts
+var Zt = 24576, Qt = /^[0-9a-f]{40}$/;
+function* $t(e, n) {
+	let r = Math.max(1, Math.ceil(n.bytes.length / Zt));
+	for (let i = 0; i < r; i++) {
+		let a = t(n.bytes.subarray(i * Zt, (i + 1) * Zt));
+		yield {
+			t: "pack",
+			x: e,
+			i,
+			n: r,
+			head: n.head,
+			ref: n.ref,
+			d: a
+		};
+	}
+}
+function en(e) {
+	if (typeof e != "object" || !e || Array.isArray(e) || e.t !== "pack") return null;
+	let { x: t, i: n, n: r, head: i, ref: a, d: o } = e;
+	return typeof t != "string" || !t || t.length > 64 || typeof i != "string" || !Qt.test(i) || typeof a != "string" || a.length > 256 || typeof o != "string" || typeof r != "number" || !Number.isInteger(r) || r < 1 || r > 2731 || typeof n != "number" || !Number.isInteger(n) || n < 0 || n >= r ? null : {
+		t: "pack",
+		x: t,
+		i: n,
+		n: r,
+		head: i,
+		ref: a,
+		d: o
+	};
+}
+var tn = class {
+	partial = /* @__PURE__ */ new Map();
+	finished = /* @__PURE__ */ new Set();
+	take(e, t) {
+		let r = en(e), i = r ? n(r.d) : null;
+		if (!r || !i) return null;
+		let a = `${t}/${r.x}`;
+		if (this.finished.has(a)) return null;
+		if (i.length > 24576) return this.partial.delete(a), this.finished.add(a), null;
+		let o = this.partial.get(a) ?? {
+			n: r.n,
+			head: r.head,
+			ref: r.ref,
+			parts: /* @__PURE__ */ new Map(),
+			bytes: 0
+		};
+		if (o.n !== r.n || o.head !== r.head || o.parts.has(r.i)) return null;
+		if (o.bytes + i.length > 67108864) return this.partial.delete(a), this.finished.add(a), null;
+		if (o.parts.set(r.i, i), o.bytes += i.length, this.partial.set(a, o), o.parts.size < o.n) return null;
+		this.partial.delete(a), this.finished.add(a);
+		let s = [...o.parts.values()].reduce((e, t) => e + t.length, 0), c = new Uint8Array(s), l = 0;
+		for (let e = 0; e < o.n; e++) {
+			let t = o.parts.get(e) ?? /* @__PURE__ */ new Uint8Array();
+			c.set(t, l), l += t.length;
+		}
+		return {
+			transfer: r.x,
+			pack: {
+				bytes: c,
+				head: o.head,
+				ref: o.ref
+			}
+		};
+	}
+	drop(e, t) {
+		this.partial.delete(`${e}/${t}`), this.finished.add(`${e}/${t}`);
+	}
+	held() {
+		return this.partial.size;
+	}
+}, nn = "c:branch.", rn = /^c:branch\.([0-9a-f]{8})$/, an = /^[0-9a-f]{40}$/, on = /^[0-9a-f]{16}$/, sn = 64, cn = 2, ln = "try/", un = "c:room", dn = "main", fn = 6e5, pn = 3e5, mn = 500, hn = 1e3, gn = 3e3, _n = (e) => [...crypto.getRandomValues(new Uint8Array(e))].map((e) => e.toString(16).padStart(2, "0")).join(""), vn = (e) => typeof e == "object" && !!e && !Array.isArray(e);
+function yn(e, t) {
+	return e.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || t;
+}
+var bn = class {
+	opts;
+	status = null;
+	branch = null;
+	local = [];
+	have = /* @__PURE__ */ new Set();
+	reached = /* @__PURE__ */ new Set();
+	reachedFrom = null;
+	asks = /* @__PURE__ */ new Map();
+	fetches = /* @__PURE__ */ new Map();
+	fetching = /* @__PURE__ */ new Map();
+	assembler = new tn();
+	serving = /* @__PURE__ */ new Map();
+	halted = /* @__PURE__ */ new Set();
+	paused = !1;
+	pausedBy = null;
+	followed = "";
+	founded = null;
+	switchedTo = null;
+	writingBack = null;
+	retry = null;
+	headPoll = null;
+	working = "";
+	problem = "";
+	work = Promise.resolve();
+	offs = [];
+	stopped = !1;
+	constructor(e) {
+		this.opts = e;
+	}
+	async prepare() {
+		let e = this.opts.git;
+		this.offs.push(e.onWillWriteBack((e) => this.willWriteBack(e)), e.onDidWriteBack(() => this.didWriteBack()));
+		let t = await e.head().catch(() => null);
+		t?.initialized && (this.branch = t.branch, this.opts.founding && (this.founded = await this.makersTrunk(t.branch)), t.branch !== this.trunk() && this.pauseFirst("launch"));
+	}
+	trunk() {
+		let e = this.opts.trunk.get();
+		if (e) return e;
+		let t = this.opts.engine.state.value(un, "trunk");
+		return typeof t == "string" && t && t.length <= 200 ? (this.opts.trunk.set(t), t) : dn;
+	}
+	async makersTrunk(e) {
+		return (await this.opts.git.branches.list().catch(() => [])).some((e) => e.name === dn) || !e || e.startsWith(ln) ? null : (this.opts.trunk.set(e), e);
+	}
+	async start() {
+		this.founded && this.opts.engine.state.value(un, "trunk") !== this.founded && this.opts.engine.record([[
+			un,
+			"trunk",
+			this.founded
+		]]), this.offs.push(this.opts.git.onChange(() => void this.queueRefresh()), this.opts.engine.subscribe(() => {
+			this.followed && this.trunk() !== this.followed && this.queueRefresh();
+		})), this.headPoll = setInterval(() => void this.checkHead(), this.opts.headPollMs ?? gn), await this.queueRefresh();
+	}
+	stop() {
+		this.stopped = !0;
+		for (let e of this.offs.splice(0)) e();
+		for (let e of [this.writingBack, this.retry]) e && clearTimeout(e);
+		this.headPoll && clearInterval(this.headPoll);
+		for (let e of this.asks.values()) e.reject(/* @__PURE__ */ Error("Left the room"));
+		this.asks.clear();
+	}
+	async idle() {
+		for (;;) {
+			let e = this.work;
+			if (await e, await Promise.all(this.serving.values()), this.work === e && this.serving.size === 0) return;
+		}
+	}
+	notify() {
+		this.stopped || this.opts.onChange();
+	}
+	queueRefresh() {
+		return this.work = this.work.then(() => this.refresh()).catch((e) => {
+			this.problem = Jt(e), this.notify();
+		}), this.work;
+	}
+	get me() {
+		return this.opts.engine.memberId;
+	}
+	willWriteBack(e) {
+		let t = this.trunk();
+		this.writingBack && clearTimeout(this.writingBack), this.writingBack = setTimeout(() => {
+			this.writingBack = null, this.queueRefresh();
+		}, pn), e.kind === "switch" && (this.switchedTo = e.ref ?? null), (e.kind === "switch" || this.branch !== t) && this.pauseFirst("here");
+	}
+	didWriteBack() {
+		return this.writingBack && clearTimeout(this.writingBack), this.writingBack = null, this.queueRefresh();
+	}
+	async refresh() {
+		if (this.stopped) return;
+		let e = this.opts.git, t = await e.status(), n = t.branch !== this.branch;
+		if (this.status = t, this.branch = t.branch, !t.available || !t.initialized) {
+			this.local = [], this.notify();
+			return;
+		}
+		this.local = (await e.branches.list()).map((e) => ({
+			name: e.name,
+			head: e.head
+		}));
+		for (let e of this.local) this.have.add(e.head);
+		let r = this.trunk();
+		if (t.head !== this.reachedFrom) {
+			let n = t.head;
+			this.reached = new Set(n ? (await e.log({
+				ref: n,
+				limit: hn
+			}).catch(() => [])).map((e) => e.oid) : []), this.reachedFrom = n;
+		}
+		this.advertiseHeads();
+		for (let e of this.roomBranches()) !this.have.has(e.head) && await this.hasCommit(e.head) && this.have.add(e.head);
+		let i = t.branch !== r, a = r === this.followed ? this.writingBack || this.working || t.branch === this.switchedTo ? "here" : "elsewhere" : "launch";
+		this.followed = r, n && (this.switchedTo = null), i ? ((n || a === "launch") && this.paused && (this.pausedBy = a), this.pauseFirst(a)) : this.paused && !this.writingBack && !this.working && (t.busy ? this.retryRefresh() : (this.paused = !1, this.pausedBy = null, await this.opts.resume())), this.notify();
+	}
+	async checkHead() {
+		if (this.stopped || this.writingBack || this.working) return;
+		let e = await this.opts.git.head().catch(() => null);
+		e && !this.stopped && (e.initialized !== !!this.status?.initialized || e.initialized && e.branch !== this.branch) && this.queueRefresh();
+	}
+	retryRefresh() {
+		this.retry || this.stopped || (this.retry = setTimeout(() => {
+			this.retry = null, this.queueRefresh();
+		}, mn));
+	}
+	advertiseHeads() {
+		let e = this.opts.engine.state, t = [];
+		for (let n of e.entityKeys(nn)) {
+			if (!this.writtenBy(n, ["name", "owner"], this.me) || e.value(n, "owner") !== this.me || e.value(n, "deleted") === !0 && this.writtenBy(n, ["deleted"], this.me)) continue;
+			let r = this.local.find((t) => t.name === e.value(n, "name"));
+			r && (e.value(n, "head") !== r.head || !this.writtenBy(n, ["head"], this.me)) && t.push([
+				n,
+				"head",
+				r.head
+			]);
+		}
+		t.length && this.opts.engine.record(t);
+	}
+	writtenBy(e, t, n) {
+		return t.every((t) => this.opts.engine.state.stamp(e, t)?.[1] === n);
+	}
+	async hasCommit(e) {
+		if (this.have.has(e)) return !0;
+		try {
+			return await this.opts.git.log({
+				ref: e,
+				limit: 1
+			}), this.have.add(e), !0;
+		} catch {
+			return !1;
+		}
+	}
+	roomBranches() {
+		let e = this.opts.engine.state, t = [];
+		for (let n of e.entityKeys(nn)) {
+			let r = rn.exec(n)?.[1], i = e.value(n, "name"), a = e.value(n, "owner"), o = e.value(n, "head");
+			r && typeof a == "string" && on.test(a) && this.writtenBy(n, [
+				"name",
+				"owner",
+				"head"
+			], a) && (e.value(n, "deleted") === !0 && this.writtenBy(n, ["deleted"], a) || typeof i == "string" && i && typeof o == "string" && an.test(o) && t.push({
+				id: r,
+				entity: n,
+				name: i,
+				owner: a,
+				head: o
+			}));
+		}
+		return t.sort((e, t) => e.name.localeCompare(t.name));
+	}
+	view() {
+		let e = this.status, t = this.trunk(), n = new Set(this.roomBranches().filter((e) => e.owner === this.me).map((e) => e.name));
+		return {
+			available: !!e?.available,
+			initialized: !!e?.initialized,
+			readOnly: e?.readOnly ?? !1,
+			branch: e?.branch ?? null,
+			trunk: t,
+			trunkMissing: !!e?.initialized && this.local.length > 0 && !this.local.some((e) => e.name === t),
+			paused: this.paused,
+			pausedBy: this.paused ? this.pausedBy : null,
+			working: this.working,
+			local: this.local.map((e) => ({
+				name: e.name,
+				shared: n.has(e.name)
+			})),
+			shared: this.roomBranches().map((t) => ({
+				id: t.id,
+				name: t.name,
+				owner: t.owner,
+				ownerName: this.opts.engine.nameOf(t.owner),
+				head: t.head,
+				mine: t.owner === this.me,
+				unsaved: t.owner === this.me && e?.branch === t.name ? this.unsaved(e) : 0,
+				have: t.owner === this.me || this.have.has(t.head),
+				merged: t.owner !== this.me && this.reached.has(t.head),
+				state: this.fetching.get(t.id)?.state ?? "idle",
+				problem: this.fetching.get(t.id)?.problem ?? ""
+			})),
+			problem: this.problem
+		};
+	}
+	async startHistory() {
+		await this.run("Starting the project history", () => this.opts.git.init());
+	}
+	async followCurrent() {
+		this.branch && (this.opts.trunk.set(this.branch), await this.queueRefresh());
+	}
+	unsaved(e) {
+		return e.changedPhotos + +!!e.changedOther.length;
+	}
+	async saveIfCurrent(e, t) {
+		let n = await this.opts.git.status(), r = n.branch === e ? this.unsaved(n) : 0;
+		return r && await this.opts.git.commit(t), r;
+	}
+	async share(e) {
+		let t = await this.saveIfCurrent(e, `Share ${e}`);
+		await this.queueRefresh();
+		let n = this.local.find((t) => t.name === e);
+		if (!n) throw Error(`There is no branch “${e}” in this project's history.`);
+		let r = this.roomBranches().find((t) => t.owner === this.me && t.name === e);
+		if (r) return {
+			id: r.id,
+			saved: t
+		};
+		let i = _n(4), a = `${nn}${i}`;
+		return this.opts.engine.record([
+			[
+				a,
+				"name",
+				e
+			],
+			[
+				a,
+				"owner",
+				this.me
+			],
+			[
+				a,
+				"head",
+				n.head
+			]
+		]), {
+			id: i,
+			saved: t
+		};
+	}
+	async update(e) {
+		let t = this.roomBranches().find((t) => t.id === e && t.owner === this.me);
+		if (!t) return 0;
+		let n = await this.saveIfCurrent(t.name, `Update ${t.name}`);
+		return await this.queueRefresh(), n;
+	}
+	unshare(e) {
+		let t = this.roomBranches().find((t) => t.id === e);
+		t?.owner === this.me && this.opts.engine.record([[
+			t.entity,
+			"deleted",
+			!0
+		]]);
+	}
+	fetch(e) {
+		let t = this.fetches.get(e);
+		if (t) return t;
+		let n = this.fetchNow(e).finally(() => this.fetches.delete(e));
+		return this.fetches.set(e, n), n;
+	}
+	async fetchNow(e) {
+		let t = this.roomBranches().find((t) => t.id === e);
+		if (!t) throw Error("That branch isn't shared any more.");
+		if (t.owner === this.me || await this.hasCommit(t.head)) return t.head;
+		this.fetching.set(e, {
+			state: "asking",
+			problem: ""
+		}), this.notify();
+		try {
+			let n = await this.request(t.owner, t.name, e);
+			return this.fetching.delete(e), this.notify(), n;
+		} catch (t) {
+			throw this.fetching.set(e, {
+				state: "failed",
+				problem: Jt(t)
+			}), this.notify(), t;
+		}
+	}
+	async request(e, t, n = "") {
+		let r = _n(8), i = [.../* @__PURE__ */ new Set([...this.have, ...this.local.map((e) => e.head)])].slice(-64), a = this.opts.askTimeoutMs ?? fn, o = new Promise((i, o) => {
+			let s = null, c = () => {
+				this.asks.delete(r) && (this.assembler.drop(e, r), this.opts.engine.sendParcel(e, [{
+					t: "stop",
+					x: r
+				}]).catch(() => {}), o(/* @__PURE__ */ Error(`${this.opts.engine.nameOf(e)} stopped answering: they may be away. Try again once they're back.`)));
+			}, l = () => {
+				s && clearTimeout(s), s = setTimeout(c, a);
+			}, u = (e) => (t) => {
+				s && clearTimeout(s), e(t);
+			};
+			l(), this.asks.set(r, {
+				branch: n,
+				owner: e,
+				name: t,
+				heard: l,
+				resolve: u(i),
+				reject: u(o)
+			});
+		});
+		try {
+			await this.opts.engine.sendParcel(e, [{
+				t: "want",
+				x: r,
+				ref: t,
+				have: i
+			}]);
+		} catch (e) {
+			this.asks.get(r)?.reject(e instanceof Error ? e : Error(String(e))), this.asks.delete(r);
+		}
+		return o;
+	}
+	onParcel(e, t) {
+		if (!vn(e)) return;
+		let n = typeof e.x == "string" ? e.x.slice(0, 64) : "";
+		if (e.t === "want") return this.serveOnce(e, t, n);
+		if (e.t === "stop") {
+			this.halted.add(`${t}/${n}`);
+			return;
+		}
+		if (e.t === "got") {
+			this.opts.engine.forgetParcel(t, n).catch(() => {});
+			return;
+		}
+		let r = this.asks.get(n);
+		if (!r || r.owner !== t) return;
+		if (e.t === "nope") {
+			this.asks.delete(n), r.reject(Error(typeof e.why == "string" ? e.why.slice(0, 200) : "They couldn't send that branch."));
+			return;
+		}
+		r.heard(), r.branch && this.fetching.get(r.branch)?.state === "asking" && (this.fetching.set(r.branch, {
+			state: "receiving",
+			problem: ""
+		}), this.notify());
+		let i = this.assembler.take(e, t);
+		i && (this.asks.delete(n), this.opts.git.objects.unpack(i.pack, { as: `${t}/${r.name}` }).then((e) => {
+			this.have.add(e.head), this.opts.engine.sendParcel(t, [{
+				t: "got",
+				x: n
+			}]).catch(() => {}), r.resolve(e.head);
+		}).catch((e) => r.reject(e instanceof Error ? e : Error(String(e)))));
+	}
+	serveOnce(e, t, n) {
+		let r = typeof e.ref == "string" ? e.ref : "", i = `${t}/${r}`;
+		if (this.serving.has(i)) return;
+		if (this.serving.size >= cn) {
+			this.opts.engine.sendParcel(t, [{
+				t: "nope",
+				x: n,
+				why: "They're sending other branches: try again in a moment."
+			}]).catch(() => {});
+			return;
+		}
+		let a = this.serve(r, e.have, t, n).finally(() => this.serving.delete(i));
+		this.serving.set(i, a);
+	}
+	async serve(e, t, n, r) {
+		let i = (e) => this.opts.engine.sendParcel(n, [{
+			t: "nope",
+			x: r,
+			why: e
+		}]);
+		try {
+			let a = this.roomBranches().some((t) => t.owner === this.me && t.name === e);
+			if (!r || !a) return await i("That branch isn't shared.");
+			let o = [];
+			for (let e of Array.isArray(t) ? t.slice(0, sn) : []) typeof e == "string" && an.test(e) && await this.hasCommit(e) && o.push(e);
+			let s = await this.opts.git.objects.pack({
+				ref: e,
+				have: o
+			});
+			if (s.bytes.length > 67108864) return await i("That branch is too big to send this way.");
+			let c = this.halted, l = `${n}/${r}`;
+			function* u() {
+				for (let e of $t(r, s)) {
+					if (c.has(l)) return;
+					yield e;
+				}
+			}
+			await this.opts.engine.sendParcel(n, u(), r), c.delete(l);
+		} catch (e) {
+			await i(Yt(e)).catch(() => {});
+		}
+	}
+	async run(e, t) {
+		this.working = e, this.problem = "", this.notify();
+		try {
+			return await t();
+		} catch (e) {
+			throw this.problem = Jt(e), e;
+		} finally {
+			this.working = "", await this.queueRefresh();
+		}
+	}
+	pauseFirst(e) {
+		this.paused || (this.paused = !0, this.pausedBy = e, this.opts.pause());
+	}
+	async tryBranch(e) {
+		let t = await this.fetch(e), n = this.roomBranches().find((t) => t.id === e);
+		n && await this.run(`Opening ${n.name}`, async () => {
+			this.pauseFirst("here");
+			let e = this.opts.git;
+			if (n.owner === this.me) {
+				await e.branches.switch(n.name);
+				return;
+			}
+			let r = `${ln}${yn(this.opts.engine.nameOf(n.owner), n.owner.slice(0, 8))}/${n.name.split("/").map((e) => yn(e, "branch")).join("/")}`;
+			this.local.some((e) => e.name === r) || await e.branches.create(r, this.trunk()), await e.branches.switch(r), await e.checkout({ ref: t });
+		});
+	}
+	async newBranch(e) {
+		await this.run(`Starting ${e}`, async () => {
+			let t = this.opts.git, n = await t.branches.nameProblem(e);
+			if (n) throw Object.assign(Error(n.message), { code: n.code });
+			this.pauseFirst("here"), this.unsaved(await t.status()) && await t.commit(`Before switching to ${e}`), await t.branches.create(e, "HEAD"), await t.branches.switch(e);
+		});
+	}
+	async save(e) {
+		await this.run("Saving", () => this.opts.git.commit(e || void 0));
+	}
+	async backToRoom() {
+		let e = this.trunk();
+		await this.run("Going back to the room", () => this.opts.git.branches.switch(e));
+	}
+	async merge(e) {
+		let t = await this.fetch(e), n = this.roomBranches().find((t) => t.id === e), r = n ? `Merge ${n.name} from ${this.opts.engine.nameOf(n.owner)}` : void 0;
+		return this.run(`Merging ${n?.name ?? "the branch"}`, () => this.opts.git.merge(t, { message: r }));
+	}
+}, xn = /^c:([0-9a-f]{8})$/;
+function Sn(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e.entityKeys("p:")) for (let [r, i] of Object.entries(e.fields(n, "col/"))) i === !0 && t.set(r.slice(4), (t.get(r.slice(4)) ?? 0) + 1);
 	let n = [];
 	for (let r of e.entityKeys("c:")) {
-		let i = ze.exec(r)?.[1], a = e.value(r, "name");
-		i && !We(e, i) && typeof a == "string" && n.push({
+		let i = xn.exec(r)?.[1], a = e.value(r, "name");
+		i && !En(e, i) && typeof a == "string" && n.push({
 			id: i,
 			name: a,
 			count: t.get(i) ?? 0
@@ -603,7 +1623,7 @@ function Be(e) {
 	}
 	return n.sort((e, t) => e.name.localeCompare(t.name));
 }
-function Ve(e, t) {
+function Cn(e, t) {
 	let n = [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(4))].map((e) => e.toString(16).padStart(2, "0")).join("");
 	return e.record([[
 		`c:${n}`,
@@ -611,22 +1631,22 @@ function Ve(e, t) {
 		t.trim().slice(0, 120)
 	]]), n;
 }
-function He(e, t, n) {
+function wn(e, t, n) {
 	e.record([[
 		`c:${t}`,
 		"name",
 		n.trim().slice(0, 120)
 	]]);
 }
-function Ue(e, t) {
+function Tn(e, t) {
 	e.record([[
 		`c:${t}`,
 		"deleted",
 		!0
 	]]);
 }
-var We = (e, t) => e.value(`c:${t}`, "deleted") === !0;
-function Ge(e, t, n, r, i) {
+var En = (e, t) => e.value(`c:${t}`, "deleted") === !0;
+function Dn(e, t, n, r, i) {
 	let a = n.flatMap((t) => {
 		let n = e.keyFor(t);
 		return n ? [[
@@ -637,7 +1657,7 @@ function Ge(e, t, n, r, i) {
 	});
 	t.record(a);
 }
-var Ke = (e, t, n) => e.value(t, `col/${n}`) === !0, qe = class {
+var On = (e, t, n) => e.value(t, `col/${n}`) === !0, kn = class {
 	upTo = 0;
 	extra = /* @__PURE__ */ new Set();
 	has(e) {
@@ -646,7 +1666,14 @@ var Ke = (e, t, n) => e.value(t, `col/${n}`) === !0, qe = class {
 	add(e) {
 		if (!this.has(e)) for (this.extra.add(e); this.extra.delete(this.upTo + 1);) this.upTo++;
 	}
-}, Je = class e {
+	through(e) {
+		if (!(e <= this.upTo)) {
+			this.upTo = e;
+			for (let t of this.extra) t <= e && this.extra.delete(t);
+			for (; this.extra.delete(this.upTo + 1);) this.upTo++;
+		}
+	}
+}, An = class e {
 	entities = /* @__PURE__ */ new Map();
 	seen = /* @__PURE__ */ new Map();
 	fingerprints = /* @__PURE__ */ new Map();
@@ -672,25 +1699,36 @@ var Ke = (e, t, n) => e.value(t, `col/${n}`) === !0, qe = class {
 	}
 	apply(e) {
 		if (this.hasSeen(e.by, e.seq)) return [];
-		let t = this.seen.get(e.by) ?? new qe();
+		let t = this.seen.get(e.by) ?? new kn();
 		t.add(e.seq), this.seen.set(e.by, t), this.noteFingerprints(e.fp);
 		let n = [];
 		for (let [t, r, i] of e.ch) this.take(t, r, i, e.at) && n.push({
 			entity: t,
 			field: r,
-			value: i
+			value: i,
+			by: e.by
 		});
 		return n;
 	}
 	applySnapshot(e) {
 		this.noteFingerprints(e.fp);
+		for (let [t, n] of Object.entries(e.seen ?? {})) {
+			let e = this.seen.get(t) ?? new kn();
+			e.through(n), this.seen.set(t, e);
+		}
 		let t = [];
 		for (let [n, r, i, a] of e.regs) this.take(n, r, i, a) && t.push({
 			entity: n,
 			field: r,
-			value: i
+			value: i,
+			by: a[1]
 		});
 		return t;
+	}
+	seenUpTo() {
+		let e = {};
+		for (let [t, n] of this.seen) n.upTo > 0 && (e[t] = n.upTo);
+		return e;
 	}
 	registers() {
 		let e = [];
@@ -753,7 +1791,7 @@ var Ke = (e, t, n) => e.value(t, `col/${n}`) === !0, qe = class {
 			n.entities.set(e, t);
 		}
 		for (let [e, r] of Object.entries(t.seen ?? {})) {
-			let t = new qe();
+			let t = new kn();
 			t.upTo = Number.isInteger(r.upTo) ? r.upTo : 0;
 			for (let e of Array.isArray(r.extra) ? r.extra : []) Number.isInteger(e) && t.extra.add(e);
 			n.seen.set(e, t);
@@ -761,8 +1799,26 @@ var Ke = (e, t, n) => e.value(t, `col/${n}`) === !0, qe = class {
 		for (let [e, r] of Object.entries(t.fp ?? {})) typeof r == "string" && n.fingerprints.set(e, r);
 		return n;
 	}
-}, Ye = 400, Xe = 200, Ze = 2e3, Qe = 5e3, $e = 5e3;
-function et(e) {
+}, jn = 400, Mn = 12e4, Nn = 200, Pn = 2e3, Fn = 5e3, In = 5e3, Ln = 15e3, Rn = 3e4, zn = 1e4, Bn = 2e3, Vn = [
+	1,
+	1,
+	0
+];
+function Hn(e, t) {
+	let n = e.split(".").map(Number);
+	if (n.length < 3 || n.some((e) => !Number.isInteger(e))) return !1;
+	for (let e = 0; e < t.length; e++) if (n[e] !== t[e]) return n[e] > t[e];
+	return !0;
+}
+function Un(e) {
+	let t = [];
+	for (let n of e) {
+		let e = t.at(-1);
+		e && e[0].quiet === n.quiet ? e.push(n) : t.push([n]);
+	}
+	return t;
+}
+function Wn(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
 		let e = JSON.stringify([n[0], n[1]]);
@@ -770,8 +1826,8 @@ function et(e) {
 	}
 	return [...t.values()];
 }
-var tt = class {
-	state = new Je();
+var Gn = class {
+	state = new An();
 	opts;
 	now;
 	clock;
@@ -782,6 +1838,7 @@ var tt = class {
 	pending = [];
 	held = [];
 	presence = /* @__PURE__ */ new Map();
+	farewell = null;
 	names = /* @__PURE__ */ new Map();
 	lastChange = /* @__PURE__ */ new Map();
 	own = {
@@ -803,8 +1860,20 @@ var tt = class {
 	presenceTimerEvery = null;
 	listeners = /* @__PURE__ */ new Set();
 	stopped = !1;
+	activityLog = new mt();
+	compactedSeq = 0;
+	compactedCursor = 0;
+	compacting = null;
+	compactionRefused = !1;
+	compactionProblem = "";
 	ready = !1;
 	firstJoin = !0;
+	needsSeed = !0;
+	catchingUp = {
+		authors: /* @__PURE__ */ new Set(),
+		photos: /* @__PURE__ */ new Set()
+	};
+	caught = null;
 	constructor(e) {
 		this.opts = e, this.now = e.now ?? Date.now, this.clock = new v(e.memberId, this.now);
 	}
@@ -816,25 +1885,47 @@ var tt = class {
 	}
 	async start() {
 		let e = await this.opts.store.load(this.opts.room.roomId);
-		this.firstJoin = !e, e && (this.state = Je.fromJSON(e.state), this.cursor = e.cursor, this.outbox = [...e.outbox], this.seq = e.seq), this.clock = new v(this.opts.memberId, this.now, Math.max(e?.clock ?? 0, this.state.latest()?.[0] ?? 0)), this.opts.onLoaded?.();
+		if (this.firstJoin = !e, this.needsSeed = !e || e.unseeded === !0, e) {
+			this.state = An.fromJSON(e.state), this.cursor = e.cursor, this.outbox = [...e.outbox], this.seq = e.seq, this.activityLog = mt.fromJSON(e.activity), this.compactedSeq = e.compactedSeq ?? 0, this.compactedCursor = e.compactedCursor ?? 0;
+			for (let [t, n] of Object.entries(e.names ?? {})) typeof n == "string" && this.names.set(t, n.slice(0, 80));
+			for (let e of this.activityLog.list()) e.by !== this.opts.memberId && e.at > (this.lastChange.get(e.by) ?? 0) && this.lastChange.set(e.by, e.at);
+		}
+		this.clock = new v(this.opts.memberId, this.now, Math.max(e?.clock ?? 0, this.state.latest()?.[0] ?? 0)), this.opts.onLoaded?.();
 		let t = this.opts.transport({
 			get: () => this.cursor,
 			set: (e) => this.setCursor(e)
 		});
-		this.transport = t, await t.start(this.sink()), await this.idle(), this.seq = Math.max(this.seq, this.state.highest(this.opts.memberId)), this.ready = !0;
-		let n = t.realtime ? 15e3 : 3e4;
-		this.tickTimer = setInterval(() => this.tick(), $e), this.presenceTimerEvery = setInterval(() => void this.sendPresence(), n), this.flush(), this.publishOutbox(), this.sendPresence(), this.notify();
+		this.transport = t, await t.start(this.sink()), await this.idle(), this.seq = Math.max(this.seq, this.state.highest(this.opts.memberId));
+		let { authors: n, photos: r } = this.catchingUp;
+		!this.firstJoin && n.size && (this.caught = {
+			authors: [...n].sort(),
+			photos: r.size
+		}), this.ready = !0, this.tickTimer = setInterval(() => this.tick(), In), this.presenceTimerEvery = setInterval(() => void this.sendPresence(), this.presenceEvery()), this.flush(), this.publishOutbox(), this.sendPresence(), this.notify();
 	}
 	async stop() {
 		this.flushTimer && clearTimeout(this.flushTimer), this.flushTimer = null, this.flush(), this.stopped = !0;
 		for (let e of [this.saveTimer, this.presenceTimer]) e && clearTimeout(e);
 		for (let e of this.timers) clearTimeout(e);
-		this.tickTimer && clearInterval(this.tickTimer), this.presenceTimerEvery && clearInterval(this.presenceTimerEvery), await this.work, await this.transport?.stop(), await this.save();
+		this.tickTimer && clearInterval(this.tickTimer), this.presenceTimerEvery && clearInterval(this.presenceTimerEvery), await this.work, this.ready && await this.sendPresence(!0), await this.transport?.stop(), await this.save();
 	}
-	record(e, t = {}) {
+	seeded() {
+		this.needsSeed = !1, this.scheduleSave();
+	}
+	leaveNow() {
+		let e = this.transport, t = this.farewell;
+		e && t && !this.stopped && (e.farewell ? e.farewell(t) : e.publishPresence(t).catch(() => {}));
+	}
+	presenceEvery() {
+		return this.realtime ? Ln : Rn;
+	}
+	caughtUp() {
+		return this.caught;
+	}
+	record(e, t = {}, { quiet: n = !1 } = {}) {
 		e.length !== 0 && (this.pending.push({
 			changes: e,
-			fp: t
+			fp: t,
+			quiet: n
 		}), !this.flushTimer && (this.flushTimer = setTimeout(() => {
 			this.flushTimer = null, this.flush();
 		}, this.opts.flushMs ?? 100)));
@@ -854,6 +1945,90 @@ var tt = class {
 	subscribe(e) {
 		return this.listeners.add(e), () => this.listeners.delete(e);
 	}
+	activity() {
+		return this.activityLog.list();
+	}
+	nameOf(e) {
+		return e === this.opts.memberId ? this.opts.name() : this.presence.get(e)?.presence.name || this.names.get(e) || "Someone";
+	}
+	async sendParcel(e, t, n) {
+		let r = this.transport;
+		if (!r?.sendParcel) throw Error("This room's connection can't carry that to one teammate.");
+		let { room: i, memberId: a } = this.opts;
+		async function* o() {
+			for (let n of t) yield await p(i, {
+				v: 1,
+				kind: "parcel",
+				by: a,
+				to: e,
+				body: n
+			});
+		}
+		await r.sendParcel(e, o(), n);
+	}
+	async forgetParcel(e, t) {
+		await this.transport?.forgetParcel?.(e, t);
+	}
+	compact() {
+		return this.compacting ??= this.compactNow().finally(() => this.compacting = null), this.compacting;
+	}
+	async compactNow() {
+		let e = this.transport;
+		if (!e?.compact || !this.ready || this.stopped || (await this.idle(), this.held.length)) return !1;
+		let t = this.cursor, n = this.opts.memberId, r = e.compaction === "own";
+		if (r && !this.everyoneHasOwnLog()) return !1;
+		let i = r ? this.state.registers().filter((e) => e[3][1] === n) : this.state.registers(), a = r ? { [n]: this.seq } : {
+			...this.state.seenUpTo(),
+			[n]: this.seq
+		}, o = await this.snapshotEntries(i, a);
+		try {
+			await e.compact(o, t);
+		} catch (e) {
+			return this.compactionRefused = !0, this.compactionProblem = e instanceof Error ? e.message : String(e), this.notify(), !1;
+		}
+		return this.compactionProblem = "", this.compactedSeq = this.seq, this.compactedCursor = Math.max(this.cursor, t), this.scheduleSave(), !0;
+	}
+	async snapshotEntries(e, t) {
+		let n = Object.fromEntries(this.state.fingerprints), r = [[]], i = 0;
+		for (let t of e) {
+			let e = JSON.stringify(t).length, n = r[r.length - 1];
+			n.length && (n.length >= jn || i + e > Mn) ? (r.push([t]), i = e) : (n.push(t), i += e);
+		}
+		let a = [];
+		for (let [e, i] of r.entries()) {
+			let o = new Set(i.map((e) => e[0])), s = {
+				v: 1,
+				kind: "state",
+				by: this.opts.memberId,
+				regs: i,
+				fp: Object.fromEntries(Object.entries(n).filter(([e]) => o.has(e))),
+				...e === r.length - 1 ? { seen: t } : {}
+			};
+			a.push(await p(this.opts.room, s));
+		}
+		return a;
+	}
+	everyoneHasOwnLog() {
+		let e = this.opts.memberId, t = /* @__PURE__ */ new Set([
+			...this.presence.keys(),
+			...this.names.keys(),
+			...Object.keys(this.state.seenUpTo())
+		]);
+		t.delete(e);
+		for (let n of t) {
+			let t = this.presence.get(n)?.presence;
+			if (!t || !Hn(t.app, Vn) || (t.seen?.[e] ?? 0) < this.seq) return !1;
+		}
+		return !0;
+	}
+	compactionDue() {
+		let e = this.opts.compactEvery ?? Bn, t = this.transport;
+		if (e <= 0 || this.compactionRefused || !t?.compact || !this.ready || this.compacting) return !1;
+		let n = t.compaction === "own", r = n ? this.seq - this.compactedSeq : this.cursor - this.compactedCursor;
+		if (r < e) return !1;
+		let i = n ? this.state.registers().filter((e) => e[3][1] === this.opts.memberId).length : this.state.registers().length;
+		return r >= 2 * Math.ceil(i / jn);
+	}
 	view() {
 		let e = this.now(), t = this.realtime ? 9e4 : 24e4, n = this.transport?.links?.() ?? {}, r = this.transport?.kind === "relay" ? "relay" : "folder", i = /* @__PURE__ */ new Set([
 			...this.presence.keys(),
@@ -862,19 +2037,20 @@ var tt = class {
 		]);
 		i.delete(this.opts.memberId);
 		let a = [...i].map((i) => {
-			let a = this.presence.get(i)?.presence;
+			let a = this.presence.get(i), o = a?.presence;
 			return {
 				id: i,
-				name: a?.name || this.names.get(i) || "Someone",
-				role: a?.role ?? "",
-				module: a?.module ?? "",
-				photo: a?.photo ?? "",
-				editing: a?.editing ?? !1,
-				seenAt: a?.wall ?? null,
-				fresh: !!a && Math.abs(e - a.wall) <= t,
+				name: o?.name || this.names.get(i) || "Someone",
+				role: o?.role ?? "",
+				module: o?.module ?? "",
+				photo: o?.photo ?? "",
+				editing: o?.editing ?? !1,
+				seenAt: o?.wall ?? null,
+				fresh: !!a && !a.presence.left && Math.abs(e - a.presence.wall) <= t && e - a.receivedAt <= 2 * (a.presence.every ?? Rn) + zn,
 				lastChangeAt: this.lastChange.get(i) ?? null,
 				link: n[i]?.state === "open" ? "direct" : r,
 				connecting: n[i]?.state === "connecting",
+				directFailed: n[i]?.state === "failed",
 				rttMs: n[i]?.state === "open" ? n[i].rttMs : null
 			};
 		});
@@ -894,16 +2070,21 @@ var tt = class {
 				by: e,
 				name: this.names.get(e) || "Someone",
 				aheadMs: t
-			}))
+			})),
+			compaction: this.compactionProblem
 		};
 	}
 	tick() {
-		this.held.length !== 0 && this.enqueue(async () => {
+		this.ready && !this.stopped && this.sealFarewell(), this.compactionDue() && this.compact(), this.held.length !== 0 && this.enqueue(async () => {
 			let e = this.held.filter((e) => !this.clock.tooFarAhead(e.at));
 			if (e.length === 0) return;
 			this.held = this.held.filter((t) => !e.includes(t));
-			let t = e.flatMap((e) => this.applyOp(e));
-			this.afterApplied(t);
+			let t = [], n = [];
+			for (let r of e) {
+				let e = this.applyOp(r);
+				t.push(...e), r.quiet || n.push(...e);
+			}
+			this.afterApplied(t, !1, n);
 		});
 	}
 	notify() {
@@ -925,41 +2106,52 @@ var tt = class {
 				this.phase = e.phase, this.detail = e.detail ?? "", e.phase === "live" && this.ready && this.publishOutbox(), this.notify();
 			},
 			reset: () => this.enqueue(() => this.republish()),
-			linksChanged: () => this.notify()
+			linksChanged: () => this.notify(),
+			parcel: (e) => this.enqueue(() => this.takeParcels(e))
 		};
+	}
+	async takeParcels(e) {
+		for (let t of e) {
+			let e = se(await m(this.opts.room, t.data));
+			!e || e.kind !== "parcel" || t.origin !== void 0 && e.by !== t.origin ? this.rejected++ : e.to === this.opts.memberId && this.opts.onParcel?.(e.body, e.by);
+		}
+		this.notify();
 	}
 	applyOp(e) {
 		this.clock.observe(e.at), e.name && this.names.set(e.by, e.name);
 		let t = this.state.apply(e);
-		return e.by !== this.opts.memberId && this.lastChange.set(e.by, this.now()), t;
+		return this.activityLog.add(e), e.by !== this.opts.memberId && !e.quiet && this.lastChange.set(e.by, this.now()), t;
 	}
-	afterApplied(e, t = !1) {
+	afterApplied(e, t = !1, n = e) {
+		if (!this.ready && !t) for (let e of n) e.by !== this.opts.memberId && (this.catchingUp.authors.add(e.by), e.entity.startsWith("p:") && this.catchingUp.photos.add(e.entity));
 		e.length && this.opts.onApplied?.(e, t), this.scheduleSave(), this.notify();
 	}
 	async take(e) {
-		let t = [];
-		for (let n of e) {
-			let e = ae(await m(this.opts.room, n.data));
-			if (!e || n.origin !== void 0 && e.by !== n.origin) this.rejected++;
+		let t = [], n = [];
+		for (let r of e) {
+			let e = se(await m(this.opts.room, r.data));
+			if (!e || r.origin !== void 0 && e.by !== r.origin) this.rejected++;
 			else if (e.kind === "ops") {
 				if (this.state.hasSeen(e.by, e.seq)) continue;
 				if (this.clock.tooFarAhead(e.at)) {
 					this.held.some((t) => t.by === e.by && t.seq === e.seq) || this.held.push(e), e.name && this.names.set(e.by, e.name);
 					continue;
 				}
-				t.push(...this.applyOp(e));
+				let r = this.applyOp(e);
+				t.push(...r), e.quiet || n.push(...r);
 			} else if (e.kind === "state") {
 				for (let t of e.regs) this.clock.observe(t[3]);
-				t.push(...this.state.applySnapshot(e));
-			} else e.by !== this.opts.memberId && (this.presence.set(e.by, {
+				let r = this.state.applySnapshot(e);
+				t.push(...r), n.push(...r), e.seen && Object.keys(e.seen).length && (this.compactedCursor = Math.max(this.compactedCursor, this.cursor));
+			} else e.kind === "parcel" ? this.rejected++ : e.by !== this.opts.memberId && (this.presence.set(e.by, {
 				presence: e,
 				receivedAt: this.now()
 			}), e.name && this.names.set(e.by, e.name));
 		}
-		this.afterApplied(t);
+		this.afterApplied(t, !1, n);
 	}
 	async takePresence(e, t) {
-		let n = ae(await m(this.opts.room, e));
+		let n = se(await m(this.opts.room, e));
 		!n || n.kind !== "presence" || t !== void 0 && n.by !== t ? (this.rejected++, this.notify()) : n.by !== this.opts.memberId && (this.presence.set(n.by, {
 			presence: n,
 			receivedAt: this.now()
@@ -969,36 +2161,31 @@ var tt = class {
 		if (!this.ready || this.stopped || this.pending.length === 0) return;
 		let e = this.pending;
 		this.pending = [], this.enqueue(async () => {
-			let t = et(e.flatMap((e) => e.changes)), n = Object.assign({}, ...e.map((e) => e.fp)), r = [];
-			for (let e = 0; e < t.length; e += Ye) {
-				let i = t.slice(e, e + Ye), a = new Set(i.map((e) => e[0])), o = {
-					v: 1,
-					kind: "ops",
-					by: this.opts.memberId,
-					name: this.opts.name(),
-					seq: ++this.seq,
-					at: this.clock.next(),
-					ch: i,
-					fp: Object.fromEntries(Object.entries(n).filter(([e]) => a.has(e)))
-				};
-				r.push(...this.state.apply(o)), this.outbox.push(await p(this.opts.room, o));
-			}
-			this.afterApplied(r, !0), this.publishOutbox();
+			let t = [];
+			for (let n of Un(e)) t.push(...await this.sealRun(n));
+			this.afterApplied(t, !0), this.publishOutbox();
 		});
 	}
-	async republish() {
-		let e = this.state.registers(), t = Object.fromEntries(this.state.fingerprints);
-		for (let n = 0; n < e.length; n += Ye) {
-			let r = e.slice(n, n + Ye), i = new Set(r.map((e) => e[0]));
-			this.outbox.push(await p(this.opts.room, {
+	async sealRun(e) {
+		let t = Wn(e.flatMap((e) => e.changes)), n = Object.assign({}, ...e.map((e) => e.fp)), r = e[0]?.quiet ?? !1, i = [];
+		for (let e = 0; e < t.length; e += jn) {
+			let a = t.slice(e, e + jn), o = new Set(a.map((e) => e[0])), s = {
 				v: 1,
-				kind: "state",
+				kind: "ops",
 				by: this.opts.memberId,
-				regs: r,
-				fp: Object.fromEntries(Object.entries(t).filter(([e]) => i.has(e)))
-			}));
+				name: this.opts.name(),
+				seq: ++this.seq,
+				at: this.clock.next(),
+				ch: a,
+				fp: Object.fromEntries(Object.entries(n).filter(([e]) => o.has(e))),
+				...r ? { quiet: !0 } : {}
+			};
+			i.push(...this.state.apply(s)), this.activityLog.add(s), this.outbox.push(await p(this.opts.room, s));
 		}
-		this.scheduleSave(), this.ready && this.publishOutbox();
+		return i;
+	}
+	async republish() {
+		this.state.registers().length !== 0 && (this.outbox.push(...await this.snapshotEntries(this.state.registers(), this.state.seenUpTo())), this.scheduleSave(), this.ready && this.publishOutbox());
 	}
 	publishOutbox() {
 		if (this.publishing) return this.publishing;
@@ -1006,19 +2193,21 @@ var tt = class {
 		return !e || this.outbox.length === 0 || this.stopped ? Promise.resolve() : (this.publishing = (async () => {
 			try {
 				for (; this.outbox.length && !this.stopped;) {
-					let t = this.outbox.slice(0, Xe);
+					let t = this.outbox.slice(0, Nn);
 					await e.publish(t), this.outbox.splice(0, t.length), this.scheduleSave();
 				}
 			} catch (e) {
-				this.detail = e instanceof Error ? e.message : String(e), this.later(() => void this.publishOutbox(), Qe);
+				this.detail = e instanceof Error ? e.message : String(e), this.later(() => void this.publishOutbox(), Fn);
 			} finally {
 				this.publishing = null, this.notify();
 			}
 		})(), this.publishing);
 	}
-	async sendPresence() {
-		if (!this.transport || this.stopped) return;
-		let e = {
+	announce() {
+		return this.sendPresence();
+	}
+	presenceNow(e) {
+		return {
 			v: 1,
 			kind: "presence",
 			by: this.opts.memberId,
@@ -1028,10 +2217,18 @@ var tt = class {
 			photo: this.own.photo,
 			editing: this.own.editing,
 			wall: this.now(),
-			app: this.opts.appVersion ?? ""
+			app: this.opts.appVersion ?? "",
+			seen: this.state.seenUpTo(),
+			every: this.presenceEvery(),
+			...e ? { left: !0 } : {}
 		};
-		try {
-			await this.transport.publishPresence(await p(this.opts.room, e));
+	}
+	async sealFarewell() {
+		this.farewell = await p(this.opts.room, this.presenceNow(!0));
+	}
+	async sendPresence(e = !1) {
+		if (!(!this.transport || this.stopped && !e)) try {
+			await this.transport.publishPresence(await p(this.opts.room, this.presenceNow(e))), e || await this.sealFarewell();
 		} catch {}
 	}
 	later(e, t) {
@@ -1044,7 +2241,7 @@ var tt = class {
 	scheduleSave() {
 		this.saveTimer || this.stopped || (this.saveTimer = setTimeout(() => {
 			this.saveTimer = null, this.save();
-		}, Ze));
+		}, Pn));
 	}
 	async save() {
 		let e = {
@@ -1052,17 +2249,25 @@ var tt = class {
 			cursor: this.cursor,
 			outbox: this.outbox,
 			seq: this.seq,
-			clock: this.clock.lastAt
+			clock: this.clock.lastAt,
+			activity: this.activityLog.toJSON(),
+			compactedSeq: this.compactedSeq,
+			compactedCursor: this.compactedCursor,
+			names: Object.fromEntries(this.names),
+			...this.needsSeed ? { unseeded: !0 } : {}
 		};
 		await this.opts.store.save(this.opts.room.roomId, e);
 	}
-}, nt = /^[0-9a-f]{16}$/, rt = /^ops-(\d{6})(.*)\.log$/, it = /^h1 (\d+)$/, at = "presence.log", ot = "signal.log", st = (e) => `ops-${String(e).padStart(6, "0")}.log`;
-function ct(e) {
-	if (/^[.~]/.test(e) || /\.tmp$/i.test(e)) return null;
-	let t = rt.exec(e);
+}, Kn = /^[0-9a-f]{16}$/, qn = /^ops-(\d{6})(.*)\.log$/, Jn = /^h1 (\d+)$/, Yn = /^snap-(\d{6})(.*)\.log$/, Xn = "h1 end", Zn = "parcels", Qn = /^([0-9a-f]{16})-(\d+)-([0-9a-f]{8,32})\.log$/, $n = 36e5, er = 6e4, tr = [".studio-collab", "studio-collab"], nr = 3e4, rr = "presence.log", ir = "signal.log", ar = (e) => `ops-${String(e).padStart(6, "0")}.log`, or = (e) => `snap-${String(e).padStart(6, "0")}.log`, sr = (e) => /^[.~]/.test(e) || /\.tmp$/i.test(e);
+function cr(e) {
+	let t = sr(e) ? null : qn.exec(e);
 	return t ? Number(t[1]) : null;
 }
-function lt(e) {
+function lr(e) {
+	let t = sr(e) ? null : Yn.exec(e);
+	return t ? Number(t[1]) : null;
+}
+function ur(e) {
 	let t = e.lastIndexOf("\n");
 	return t === -1 ? {
 		lines: [],
@@ -1072,18 +2277,23 @@ function lt(e) {
 		length: t + 1
 	};
 }
-var ut = class {
+var dr = class {
 	kind = "folder";
 	realtime = !1;
+	compaction = "own";
 	opts;
 	sink = null;
 	members = null;
+	membersLookedAt = -Infinity;
 	own = null;
+	lastWords = null;
 	progress = /* @__PURE__ */ new Map();
 	segment = 1;
 	segmentText = "";
 	segmentLines = 0;
 	segmentEntries = 0;
+	snapshot = 0;
+	sweptAt = -Infinity;
 	writes = Promise.resolve();
 	signals = [];
 	timer = null;
@@ -1094,7 +2304,8 @@ var ut = class {
 			...e,
 			pollMs: e.pollMs ?? 1500,
 			maxSegmentLines: e.maxSegmentLines ?? 1e3,
-			maxSegmentBytes: e.maxSegmentBytes ?? 262144
+			maxSegmentBytes: e.maxSegmentBytes ?? 262144,
+			now: e.now ?? Date.now
 		};
 	}
 	async start(e) {
@@ -1118,14 +2329,67 @@ var ut = class {
 	}
 	publishPresence(e) {
 		let t = this.writes.then(async () => {
-			await (await this.ownFolder()).writeText(at, `${e}\n`);
+			await (await this.ownFolder()).writeText(rr, `${this.lastWords ?? e}\n`);
 		});
 		return this.writes = t.catch(() => {}), t;
 	}
+	farewell(e) {
+		this.lastWords = e, this.own?.writeText(rr, `${e}\n`).catch(() => {});
+	}
 	publishSignal(e) {
 		this.signals = [...this.signals, e].slice(-8);
-		let t = `${this.signals.join("\n")}\n`, n = this.writes.then(async () => (await this.ownFolder()).writeText(ot, t));
+		let t = `${this.signals.join("\n")}\n`, n = this.writes.then(async () => (await this.ownFolder()).writeText(ir, t));
 		return this.writes = n.catch(() => {}), n;
+	}
+	sendParcel(e, t, n) {
+		let r = this.writes.then(async () => {
+			let r = await this.parcelsFolder(), i = n && /^[0-9a-f]{8,32}$/.test(n) ? n : [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(4))].map((e) => e.toString(16).padStart(2, "0")).join("");
+			async function* a() {
+				for await (let e of t) yield e;
+				yield Xn;
+			}
+			await r.writeLines(`${e}-${this.opts.now()}-${i}.log`, a());
+		});
+		return this.writes = r.catch(() => {}), r;
+	}
+	forgetParcel(e, t) {
+		let n = this.writes.then(async () => {
+			let n = await this.parcelsFolder();
+			for (let r of await n.list()) {
+				let i = Qn.exec(r.name);
+				r.kind === "file" && i?.[1] === e && i[3] === t && await n.remove(r.name);
+			}
+		});
+		return this.writes = n.catch(() => {}), n;
+	}
+	async parcelsFolder() {
+		let e = await (await this.ownFolder()).folder(Zn, !0);
+		if (!e) throw Error("Couldn't make this computer's parcels folder in the room");
+		return e;
+	}
+	async sweepParcels() {
+		let e = this.opts.now();
+		if (e - this.sweptAt < er || (this.sweptAt = e, !(await (await this.ownFolder()).list()).some((e) => e.name === Zn && e.kind === "directory"))) return;
+		let t = await this.parcelsFolder();
+		for (let n of await t.list()) {
+			let r = Qn.exec(n.name)?.[2];
+			n.kind === "file" && r && e - Number(r) > $n && await t.remove(n.name);
+		}
+	}
+	compact(e) {
+		let t = this.writes.then(async () => {
+			let t = await this.ownFolder(), n = this.snapshot + 1;
+			if (await t.writeText(or(n), `${e.map((e) => `${e}\n`).join("")}${Xn}\n`), this.snapshot = n, this.segmentEntries > 0) {
+				let e = this.segmentLines;
+				this.segment++, this.segmentText = `h1 ${e}\n`, this.segmentLines = 1, this.segmentEntries = 0, await t.writeText(ar(this.segment), this.segmentText);
+			}
+			for (let e of await t.list()) {
+				if (e.kind !== "file") continue;
+				let r = cr(e.name), i = lr(e.name);
+				(r !== null && r < this.segment || i !== null && i < n) && await t.remove(e.name);
+			}
+		});
+		return this.writes = t.catch(() => {}), t;
 	}
 	poll() {
 		return this.polling ||= this.readAll().finally(() => this.polling = null), this.polling;
@@ -1135,45 +2399,69 @@ var ut = class {
 			this.poll().finally(() => this.schedule());
 		}, this.opts.pollMs));
 	}
-	async membersFolder() {
-		if (this.members) return this.members;
-		let e = await (await (await this.opts.root.folder("studio-collab", !0))?.folder(this.opts.roomId, !0))?.folder("members", !0);
-		if (!e) throw Error("Couldn't make the room's folder");
-		return this.members = e, e;
+	async membersUnder(e, t) {
+		return await (await (await this.opts.root.folder(e, t))?.folder(this.opts.roomId, t))?.folder("members", t) ?? null;
+	}
+	async ownTop() {
+		let [e, t] = tr, n = !1;
+		for (let e of tr) {
+			let r = await this.membersUnder(e, !1);
+			if (r) {
+				if (await r.folder(this.opts.memberId, !1)) return e;
+				e === t && (n = !0);
+			}
+		}
+		return n ? t : e;
+	}
+	async membersFolders() {
+		let e = this.opts.now(), t = this.members?.length === tr.length;
+		if (this.members && (t || e - this.membersLookedAt < nr)) return this.members;
+		this.membersLookedAt = e, await this.ownFolder();
+		let n = [];
+		for (let e of tr) {
+			let t = await this.membersUnder(e, !1);
+			t && n.push({
+				top: e,
+				folder: t
+			});
+		}
+		return this.members = n, n;
 	}
 	async ownFolder() {
 		if (this.own) return this.own;
-		let e = await (await this.membersFolder()).folder(this.opts.memberId, !0);
-		if (!e) throw Error("Couldn't make this computer's folder in the room");
-		return this.own = e, e;
+		let e = await this.membersUnder(await this.ownTop(), !0);
+		if (!e) throw Error("Couldn't make the room's folder");
+		let t = await e.folder(this.opts.memberId, !0);
+		if (!t) throw Error("Couldn't make this computer's folder in the room");
+		return this.own = t, t;
 	}
 	async openOwn() {
-		let e = await this.ownFolder(), t = (await e.list()).filter((e) => e.kind === "file").map((e) => rt.exec(e.name)?.[2] === "" ? ct(e.name) : null).filter((e) => e !== null);
-		this.segment = t.length ? Math.max(...t) : 1;
-		let { lines: n } = lt(await e.readText(st(this.segment)) ?? "");
-		this.segmentText = n.length ? `${n.join("\n")}\n` : "", this.segmentLines = n.length, this.segmentEntries = n.filter((e) => !it.test(e)).length;
+		let e = await this.ownFolder(), t = (await e.list()).filter((e) => e.kind === "file"), n = t.map((e) => qn.exec(e.name)?.[2] === "" ? cr(e.name) : null).filter((e) => e !== null), r = t.map((e) => Yn.exec(e.name)?.[2] === "" ? lr(e.name) : null).filter((e) => e !== null);
+		this.snapshot = Math.max(0, ...r), this.segment = n.length ? Math.max(...n) : 1;
+		let { lines: i } = ur(await e.readText(ar(this.segment)) ?? "");
+		this.segmentText = i.length ? `${i.join("\n")}\n` : "", this.segmentLines = i.length, this.segmentEntries = i.filter((e) => !Jn.test(e)).length;
 	}
 	async append(e) {
 		if (e.length === 0) return;
 		let t = await this.ownFolder();
 		for (let n of e) {
 			if (this.segmentEntries >= this.opts.maxSegmentLines || this.segmentEntries > 0 && this.segmentText.length + n.length + 1 > this.opts.maxSegmentBytes) {
-				await t.writeText(st(this.segment), this.segmentText);
+				await t.writeText(ar(this.segment), this.segmentText);
 				let e = this.segmentLines;
 				this.segment++, this.segmentText = `h1 ${e}\n`, this.segmentLines = 1, this.segmentEntries = 0;
 			}
 			this.segmentText += `${n}\n`, this.segmentLines++, this.segmentEntries++;
 		}
-		await t.writeText(st(this.segment), this.segmentText);
+		await t.writeText(ar(this.segment), this.segmentText);
 	}
 	async readAll() {
 		let e = this.sink;
 		if (e) try {
-			let t = await this.membersFolder();
-			for (let n of await t.list()) {
-				if (n.kind !== "directory" || !nt.test(n.name)) continue;
-				let r = await t.folder(n.name, !1);
-				r && await this.readMember(n.name, r, e);
+			await this.sweepParcels();
+			for (let { top: t, folder: n } of await this.membersFolders()) for (let r of await n.list()) {
+				if (r.kind !== "directory" || !Kn.test(r.name)) continue;
+				let i = await n.folder(r.name, !1);
+				i && await this.readMember(r.name, i, e, `${t}/${r.name}`);
 			}
 			this.stopped || e.status({ phase: "live" });
 		} catch (t) {
@@ -1183,55 +2471,102 @@ var ut = class {
 			});
 		}
 	}
-	async readMember(e, t, n) {
-		let r = this.progress.get(e) ?? {
+	async readMember(e, t, n, r) {
+		let i = this.progress.get(r) ?? {
 			files: /* @__PURE__ */ new Map(),
 			closedAt: /* @__PURE__ */ new Map(),
 			presence: null,
-			signals: /* @__PURE__ */ new Set()
+			signals: /* @__PURE__ */ new Set(),
+			parcels: /* @__PURE__ */ new Map()
 		};
-		this.progress.set(e, r);
-		let i = lt(await t.readText(at) ?? "").lines.at(-1) ?? null;
-		if (i && i !== r.presence && (r.presence = i, n.presence(i, e)), n.signal && e !== this.opts.memberId) {
-			let i = lt(await t.readText(ot) ?? "").lines.filter(Boolean);
-			for (let t of i) r.signals.has(t) || n.signal(t, e);
-			r.signals = new Set(i);
+		this.progress.set(r, i);
+		let a = await t.list(), o = ur(await t.readText(rr) ?? "").lines.at(-1) ?? null;
+		if (o && o !== i.presence && (i.presence = o, n.presence(o, e)), n.signal && e !== this.opts.memberId) {
+			let r = ur(await t.readText(ir) ?? "").lines.filter(Boolean);
+			for (let t of r) i.signals.has(t) || n.signal(t, e);
+			i.signals = new Set(r);
 		}
-		let a = (await t.list()).filter((e) => e.kind === "file").map((e) => ({
+		n.parcel && e !== this.opts.memberId && a.some((e) => e.name === Zn && e.kind === "directory") && await this.readParcels(e, t, i, n);
+		let s = a.filter((e) => e.kind === "file"), c = s.map((e) => ({
 			name: e.name,
-			segment: ct(e.name)
-		})).filter((e) => e.segment !== null).sort((e, t) => e.segment - t.segment || (e.name < t.name ? -1 : 1));
-		for (let i of a) {
-			let a = r.files.get(i.name) ?? {
+			generation: lr(e.name)
+		})), l = Math.max(0, ...c.map((e) => e.generation ?? 0));
+		for (let r of c) {
+			if (r.generation !== l) continue;
+			let a = i.files.get(r.name) ?? {
 				lines: 0,
 				length: 0,
 				done: !1
 			};
-			if (r.files.set(i.name, a), a.done) continue;
-			let o = await t.readText(i.name);
+			if (i.files.set(r.name, a), a.done) continue;
+			let o = await t.readText(r.name);
+			if (o === null) continue;
+			let { lines: s, length: c } = ur(o), u = s.slice(a.lines).filter((e) => e && !e.startsWith("h1 ")).map((t) => ({
+				data: t,
+				origin: e
+			}));
+			a.done = s.includes(Xn), a.lines = s.length, a.length = c, u.length && n.entries(u);
+		}
+		let u = s.map((e) => ({
+			name: e.name,
+			segment: cr(e.name)
+		})).filter((e) => e.segment !== null).sort((e, t) => e.segment - t.segment || (e.name < t.name ? -1 : 1));
+		for (let r of u) {
+			let a = i.files.get(r.name) ?? {
+				lines: 0,
+				length: 0,
+				done: !1
+			};
+			if (i.files.set(r.name, a), a.done) continue;
+			let o = await t.readText(r.name);
 			if (o === null) continue;
 			o.length < a.length && (a.lines = 0, a.length = 0);
-			let { lines: s, length: c } = lt(o), l = [];
+			let { lines: s, length: c } = ur(o), l = [];
 			for (let t of s.slice(a.lines)) {
-				let n = it.exec(t);
-				n ? r.closedAt.set(i.segment - 1, Number(n[1])) : t && l.push({
+				let n = Jn.exec(t);
+				n ? i.closedAt.set(r.segment - 1, Number(n[1])) : t && l.push({
 					data: t,
 					origin: e
 				});
 			}
 			a.lines = Math.max(a.lines, s.length), a.length = c, l.length && n.entries(l);
 		}
-		for (let e of a) {
-			let t = r.files.get(e.name), n = r.closedAt.get(e.segment);
+		for (let e of u) {
+			let t = i.files.get(e.name), n = i.closedAt.get(e.segment);
 			t && n !== void 0 && t.lines >= n && (t.done = !0);
 		}
 	}
-}, dt = 3e4, ft = 3e4, pt = "The relay turned this room down: the room code doesn't match the one the room was opened with on this relay.";
-function mt(e) {
+	async readParcels(e, t, n, r) {
+		let i = await t.folder(Zn, !1);
+		if (i) for (let t of await i.list()) {
+			if (t.kind !== "file" || Qn.exec(t.name)?.[1] !== this.opts.memberId) continue;
+			let a = n.parcels.get(t.name) ?? {
+				lines: 0,
+				size: -1,
+				done: !1
+			};
+			if (a.done) continue;
+			let o = await i.size(t.name);
+			if (o === null || o === a.size) continue;
+			let s = await i.readText(t.name);
+			if (s === null) continue;
+			let { lines: c } = ur(s), l = c.slice(a.lines).filter((e) => e && !e.startsWith("h1 "));
+			n.parcels.set(t.name, {
+				lines: Math.max(a.lines, c.length),
+				size: o,
+				done: c.includes(Xn)
+			}), l.length && r.parcel?.(l.map((t) => ({
+				data: t,
+				origin: e
+			})));
+		}
+	}
+}, fr = 3e4, pr = 3e4, mr = 4194304, hr = 500, gr = 2, _r = 1048576, vr = 10, yr = "The relay turned this room down: the room code doesn't match the one the room was opened with on this relay.";
+function br(e) {
 	return typeof e == "object" && !!e && "seq" in e && "data" in e && typeof e.seq == "number" && typeof e.data == "string";
 }
-var ht = (e) => Array.isArray(e) ? e.filter(mt) : [];
-function gt(e) {
+var xr = (e) => Array.isArray(e) ? e.filter(br) : [];
+function Sr(e) {
 	if (typeof e != "string") return null;
 	try {
 		let t = JSON.parse(e);
@@ -1243,9 +2578,16 @@ function gt(e) {
 		return null;
 	}
 }
-var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
+var Cr = (e) => new Promise((t) => setTimeout(t, e));
+function wr(e) {
+	let t = [], n = [], r = 0;
+	for (let i of e) n.length && (r + i.length > mr || n.length >= hr) && (t.push(n), n = [], r = 0), n.push(i), r += i.length;
+	return n.length && t.push(n), t;
+}
+var Tr = class {
 	kind = "relay";
 	realtime = !0;
+	compaction = "room";
 	opts;
 	base;
 	sink = null;
@@ -1255,6 +2597,7 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 	socket = null;
 	connected = !1;
 	nextRef = 1;
+	protocol = 0;
 	pending = /* @__PURE__ */ new Map();
 	presenceSeen = /* @__PURE__ */ new Map();
 	abort = new AbortController();
@@ -1279,23 +2622,68 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 		this.stopped = !0, this.abort.abort(), this.pinger && clearInterval(this.pinger), this.reconnectTimer && clearTimeout(this.reconnectTimer), this.socket?.close(1e3, "Bye"), this.socket = null, this.failPending(/* @__PURE__ */ Error("Stopped"));
 	}
 	async publish(e) {
-		if (e.length === 0) return;
-		if (this.opts.mode === "poll") {
-			let t = await this.opts.fetch(this.roomUrl("entries"), {
-				method: "POST",
-				headers: this.headers(),
-				body: JSON.stringify({ entries: e })
-			});
-			if (!t.ok) throw Error(await this.problemOf(t));
-			return;
+		for (let t of wr(e)) await this.push(t, null);
+	}
+	async compact(e, t) {
+		if (await this.relayProtocol() < gr) throw Error("This relay can't compact its record: deploy its newer version.");
+		let n = wr(e);
+		for (let [e, r] of n.entries()) await this.push(r, {
+			through: t,
+			last: e === n.length - 1
+		});
+	}
+	async relayProtocol() {
+		if (this.protocol || this.opts.mode === "socket") return this.protocol;
+		let e = await this.opts.fetch(`${this.base}/v1/health`, { method: "GET" }), t = e.ok ? await e.json() : null;
+		return this.protocol = typeof t == "object" && t && "protocol" in t && typeof t.protocol == "number" ? t.protocol : 1, this.protocol;
+	}
+	async sendParcel(e, t) {
+		if (this.opts.mode === "poll" || !this.socket || !this.connected) throw Error("Passing this on through the relay needs its live connection.");
+		if (this.protocol < gr) throw Error("This relay can't pass that on: deploy its newer version.");
+		for await (let n of t) {
+			for (;;) {
+				let e = this.socket;
+				if (!e || !this.connected) throw Error("The connection to the relay closed while sending");
+				if ((e.bufferedAmount ?? 0) <= _r) break;
+				await new Promise((e) => setTimeout(e, vr));
+			}
+			this.socket?.send(JSON.stringify({
+				type: "parcel",
+				to: e,
+				data: n
+			}));
 		}
+	}
+	async push(e, t) {
+		if (e.length !== 0) {
+			if (this.opts.mode === "poll") {
+				let n = await this.opts.fetch(this.roomUrl("entries"), {
+					method: "POST",
+					headers: this.headers(),
+					body: JSON.stringify(t ? {
+						entries: e,
+						snapshot: t
+					} : { entries: e })
+				});
+				if (!n.ok) throw Error(await this.problemOf(n));
+			} else await this.request(t ? {
+				type: "push",
+				entries: e,
+				snapshot: t
+			} : {
+				type: "push",
+				entries: e
+			});
+		}
+	}
+	async request(e) {
 		let t = this.socket;
 		if (!t || !this.connected) throw Error("Not connected to the relay");
 		let n = this.nextRef++;
 		await new Promise((r, i) => {
 			let a = setTimeout(() => {
 				this.pending.delete(n), i(/* @__PURE__ */ Error("The relay didn't answer"));
-			}, dt);
+			}, fr);
 			this.pending.set(n, {
 				resolve: () => {
 					clearTimeout(a), r();
@@ -1304,9 +2692,8 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 					clearTimeout(a), i(e);
 				}
 			}), t.send(JSON.stringify({
-				type: "push",
-				ref: n,
-				entries: e
+				...e,
+				ref: n
 			}));
 		});
 	}
@@ -1339,7 +2726,7 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 		};
 	}
 	async problemOf(e) {
-		if (e.status === 401) return pt;
+		if (e.status === 401) return yr;
 		try {
 			let t = await e.json();
 			if (typeof t == "object" && t && "message" in t && typeof t.message == "string") return t.message;
@@ -1396,19 +2783,23 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 				member: this.opts.memberId
 			}));
 		}), r.addEventListener("message", (e) => {
-			let t = gt(e.data);
+			let t = Sr(e.data);
 			if (t) {
-				if (t.type === "welcome") this.connected = !0, this.retry = this.opts.retryMs[0], n = typeof t.head == "number" ? t.head : 0, this.sink?.status({ phase: "live" }), this.pinger && clearInterval(this.pinger), this.pinger = setInterval(() => r.send(JSON.stringify({ type: "ping" })), ft), i();
-				else if (t.type === "entries") this.deliver(ht(t.entries)), i();
+				if (t.type === "welcome") this.connected = !0, this.retry = this.opts.retryMs[0], n = typeof t.head == "number" ? t.head : 0, this.protocol = typeof t.protocol == "number" ? t.protocol : 1, this.sink?.status({ phase: "live" }), this.pinger && clearInterval(this.pinger), this.pinger = setInterval(() => r.send(JSON.stringify({ type: "ping" })), pr), i();
+				else if (t.type === "entries") this.deliver(xr(t.entries)), i();
 				else if (t.type === "reset") n = typeof t.head == "number" ? t.head : 0, this.reset(), i();
 				else if (t.type === "presence") this.presence(t.member, t.data);
 				else if (t.type === "signal") typeof t.data == "string" && typeof t.member == "string" && this.sink?.signal?.(t.data, t.member);
+				else if (t.type === "parcel") typeof t.data == "string" && typeof t.member == "string" && this.sink?.parcel?.([{
+					data: t.data,
+					origin: t.member
+				}]);
 				else if (t.type === "ack" && typeof t.ref == "number") this.pending.get(t.ref)?.resolve(), this.pending.delete(t.ref);
 				else if (t.type === "error") {
 					let e = typeof t.code == "string" ? t.code : "error";
 					typeof t.ref == "number" && (this.pending.get(t.ref)?.reject(Error(e)), this.pending.delete(t.ref)), e === "auth" ? (this.fatal = !0, this.sink?.status({
 						phase: "problem",
-						detail: pt
+						detail: yr
 					})) : e === "room-full" && this.sink?.status({
 						phase: "problem",
 						detail: "The relay's room is full"
@@ -1434,7 +2825,7 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 			if (i.status === 401) {
 				this.fatal = !0, this.sink?.status({
 					phase: "problem",
-					detail: pt
+					detail: yr
 				});
 				break;
 			}
@@ -1445,27 +2836,27 @@ var _t = (e) => new Promise((t) => setTimeout(t, e)), vt = class {
 				this.reset();
 				continue;
 			}
-			if (this.deliver(ht("entries" in a ? a.entries : [])), "presence" in a && Array.isArray(a.presence)) for (let e of a.presence) typeof e == "object" && e && "member" in e && "data" in e && this.presence(e.member, e.data);
+			if (this.deliver(xr("entries" in a ? a.entries : [])), "presence" in a && Array.isArray(a.presence)) for (let e of a.presence) typeof e == "object" && e && "member" in e && "data" in e && this.presence(e.member, e.data);
 			this.retry = this.opts.retryMs[0], this.sink?.status({ phase: "live" }), "more" in a && a.more === !0 || (t = !1, e());
 		} catch (t) {
 			if (this.stopped) break;
 			this.sink?.status({
 				phase: "offline",
 				detail: t instanceof Error ? t.message : String(t)
-			}), e(), await _t(this.backoff());
+			}), e(), await Cr(this.backoff());
 		}
 		e();
 	}
-}, yt = [
+}, Er = [
 	"hello",
 	"offer",
 	"answer"
-], bt = (e, t) => typeof e == "string" && e.length <= t;
-function xt(e) {
+], Dr = (e, t) => typeof e == "string" && e.length <= t;
+function Or(e) {
 	if (typeof e != "object" || !e || Array.isArray(e) || !("v" in e) || e.v !== 1 || !("kind" in e) || e.kind !== "signal") return null;
 	let t = "by" in e ? e.by : void 0, n = "to" in e ? e.to : void 0, r = "type" in e ? e.type : void 0, i = "session" in e ? e.session : void 0, a = "peerSession" in e ? e.peerSession : void 0, o = "sdp" in e ? e.sdp : void 0, s = "at" in e ? e.at : void 0;
-	if (!bt(t, 64) || t === "" || !bt(n, 64) || !bt(i, 64) || i === "" || !bt(a, 64) || !bt(o, 65536) || typeof s != "number" || !Number.isFinite(s)) return null;
-	let c = yt.find((e) => e === r);
+	if (!Dr(t, 64) || t === "" || !Dr(n, 64) || !Dr(i, 64) || i === "" || !Dr(a, 64) || !Dr(o, 65536) || typeof s != "number" || !Number.isFinite(s)) return null;
+	let c = Er.find((e) => e === r);
 	return c ? {
 		v: 1,
 		kind: "signal",
@@ -1478,16 +2869,16 @@ function xt(e) {
 		at: s
 	} : null;
 }
-var St = (e, t) => p(e, t);
-async function Ct(e, t, n) {
-	let r = xt(await m(e, t));
+var kr = (e, t) => p(e, t);
+async function Ar(e, t, n) {
+	let r = Or(await m(e, t));
 	return !r || Math.abs(n - r.at) > 3e5 ? null : r;
 }
-async function wt(e) {
+async function jr(e) {
 	let t = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e));
 	return [...new Uint8Array(t)].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-var Tt = (e, t) => wt(`studio-collab/signal/1/${e}/${Math.floor(t / 864e5)}`), Et = class {
+var Mr = (e, t) => jr(`studio-collab/signal/1/${e}/${Math.floor(t / 864e5)}`), Nr = class {
 	buses;
 	seen = /* @__PURE__ */ new Map();
 	constructor(e) {
@@ -1517,8 +2908,8 @@ var Tt = (e, t) => wt(`studio-collab/signal/1/${e}/${Math.floor(t / 864e5)}`), E
 	stop() {
 		for (let e of this.buses) e.stop();
 	}
-}, Dt = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, { urls: "stun:stun.cloudflare.com:3478" }];
-function Ot(e) {
+}, Pr = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, { urls: "stun:stun.cloudflare.com:3478" }], Fr = 1048576, Ir = 10;
+function Lr(e) {
 	if (typeof e != "string") return null;
 	try {
 		let t = JSON.parse(e);
@@ -1527,8 +2918,8 @@ function Ot(e) {
 			t: "e",
 			d: t.d
 		};
-		if (t.t === "p" && "d" in t && typeof t.d == "string") return {
-			t: "p",
+		if ((t.t === "p" || t.t === "g") && "d" in t && typeof t.d == "string") return {
+			t: t.t,
 			d: t.d
 		};
 		if ((t.t === "ping" || t.t === "pong") && "n" in t && typeof t.n == "number") return {
@@ -1540,10 +2931,10 @@ function Ot(e) {
 	}
 	return null;
 }
-var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].map((e) => e.toString(16).padStart(2, "0")).join(""), At = class {
+var Rr = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].map((e) => e.toString(16).padStart(2, "0")).join(""), zr = class {
 	opts;
 	now;
-	session = kt();
+	session = Rr();
 	peers = /* @__PURE__ */ new Map();
 	backoff = /* @__PURE__ */ new Map();
 	lastDirectedHello = /* @__PURE__ */ new Map();
@@ -1579,19 +2970,43 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 			d: e
 		}));
 	}
+	async sendParcel(e, t) {
+		let n = () => {
+			let t = this.peers.get(e);
+			return t?.state === "open" && t.channel?.readyState === "open" ? t.channel : null;
+		};
+		if (!n()) return !1;
+		for await (let e of t) {
+			for (;;) {
+				let e = n();
+				if (!e) throw Error("The direct connection closed while sending");
+				if ((e.bufferedAmount ?? 0) <= Fr) break;
+				await new Promise((e) => setTimeout(e, Ir));
+			}
+			n()?.send(JSON.stringify({
+				t: "g",
+				d: e
+			}));
+		}
+		return !0;
+	}
 	links() {
 		let e = {};
-		for (let [t, n] of this.peers) e[t] = {
+		for (let t of this.backoff.keys()) e[t] = {
+			state: "failed",
+			rttMs: null
+		};
+		for (let [t, n] of this.peers) (n.state === "open" || !this.backoff.has(t)) && (e[t] = {
 			state: n.state,
 			rttMs: n.rttMs
-		};
+		});
 		return e;
 	}
 	sendAll(e) {
 		for (let t of this.peers.values()) t.state === "open" && t.channel?.readyState === "open" && t.channel.send(e);
 	}
 	signal(e) {
-		return St(this.opts.room, {
+		return kr(this.opts.room, {
 			v: 1,
 			kind: "signal",
 			by: this.opts.memberId,
@@ -1610,7 +3025,7 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 	}
 	async handle(e) {
 		if (this.stopped) return;
-		let t = await Ct(this.opts.room, e, this.now());
+		let t = await Ar(this.opts.room, e, this.now());
 		if (!(!t || t.by === this.opts.memberId || t.to && t.to !== this.opts.memberId)) {
 			if (t.type === "hello") return this.onHello(t);
 			if (t.type === "offer" && t.peerSession === this.session) return this.onOffer(t);
@@ -1651,8 +3066,8 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 		t.readyState === "open" ? n() : t.on("open", n), t.on("close", () => {
 			this.peers.get(e.member) === e && (this.drop(e.member), this.opts.onChange?.());
 		}), t.onMessage((n) => {
-			let r = Ot(n);
-			r && (r.t === "e" ? this.opts.onEntries(r.d, e.member) : r.t === "p" ? this.opts.onPresence(r.d, e.member) : r.t === "ping" ? t.send(JSON.stringify({
+			let r = Lr(n);
+			r && (r.t === "e" ? this.opts.onEntries(r.d, e.member) : r.t === "p" ? this.opts.onPresence(r.d, e.member) : r.t === "g" ? this.opts.onParcel?.(r.d, e.member) : r.t === "ping" ? t.send(JSON.stringify({
 				t: "pong",
 				n: r.n
 			})) : (e.rttMs = Math.max(0, Math.round(this.now() - r.n)), this.opts.onChange?.()));
@@ -1722,7 +3137,7 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 			} catch {}
 		}
 	}
-}, jt = class {
+}, Br = class {
 	durable;
 	name;
 	receive = null;
@@ -1740,18 +3155,19 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 		return this.durable.publishSignal ? "live" : "offline";
 	}
 	stop() {}
-}, Mt = 36e5, Nt = class {
+}, Vr = 36e5, Hr = class {
 	kind;
 	realtime = !0;
+	compaction;
 	opts;
 	mesh = null;
 	mux = null;
 	topicTimer = null;
 	constructor(e) {
-		this.opts = e, this.kind = e.durable.kind;
+		this.opts = e, this.kind = e.durable.kind, this.compaction = e.durable.compaction;
 	}
 	async start(e) {
-		let { room: t, memberId: n, durable: r } = this.opts, i = this.opts.now ?? Date.now, a = new jt(r), o = new Et([a, ...this.opts.publicBuses]), s = new At({
+		let { room: t, memberId: n, durable: r } = this.opts, i = this.opts.now ?? Date.now, a = new Br(r), o = new Nr([a, ...this.opts.publicBuses]), s = new zr({
 			room: t,
 			memberId: n,
 			send: (e) => o.send(e),
@@ -1762,17 +3178,21 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 				origin: n
 			}))),
 			onPresence: (t, n) => e.presence(t, n),
+			onParcel: (t, n) => e.parcel?.([{
+				data: t,
+				origin: n
+			}]),
 			onChange: () => e.linksChanged?.(),
 			now: i,
 			...this.opts.mesh
 		});
 		this.mesh = s, this.mux = o;
-		let c = await Tt(t.roomId, i());
+		let c = await Mr(t.roomId, i());
 		o.start(c, (e) => s.receive(e)), this.topicTimer = setInterval(() => {
-			Tt(t.roomId, i()).then((e) => {
+			Mr(t.roomId, i()).then((e) => {
 				e !== c && (c = e, o.retopic(e));
 			});
-		}, Mt), await r.start({
+		}, Vr), await r.start({
 			...e,
 			signal: (e) => a.receive?.(e)
 		}), s.start();
@@ -1783,6 +3203,24 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 	publishPresence(e) {
 		return this.mesh?.broadcastPresence(e), this.opts.durable.publishPresence(e);
 	}
+	farewell(e) {
+		this.mesh?.broadcastPresence(e);
+		let t = this.opts.durable;
+		t.farewell ? t.farewell(e) : t.publishPresence(e).catch(() => {});
+	}
+	async sendParcel(e, t, n) {
+		if (!await this.mesh?.sendParcel(e, t)) {
+			if (!this.opts.durable.sendParcel) throw Error("There is no way to that teammate now.");
+			await this.opts.durable.sendParcel(e, t, n);
+		}
+	}
+	async forgetParcel(e, t) {
+		await this.opts.durable.forgetParcel?.(e, t);
+	}
+	async compact(e, t) {
+		if (!this.opts.durable.compact) throw Error("This room's record can't be compacted.");
+		await this.opts.durable.compact(e, t);
+	}
 	links() {
 		return this.mesh?.links() ?? {};
 	}
@@ -1792,46 +3230,46 @@ var kt = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(8))].ma
 	async stop() {
 		this.topicTimer && clearInterval(this.topicTimer), this.mesh?.stop(), this.mux?.stop(), await this.opts.durable.stop();
 	}
-}, j = typeof globalThis == "object" && "crypto" in globalThis ? globalThis.crypto : void 0;
+}, Ur = typeof globalThis == "object" && "crypto" in globalThis ? globalThis.crypto : void 0;
 //#endregion
-//#region node_modules/@noble/hashes/esm/utils.js
-function Pt(e) {
+//#region ../Studio Collab/node_modules/@noble/hashes/esm/utils.js
+function Wr(e) {
 	return e instanceof Uint8Array || ArrayBuffer.isView(e) && e.constructor.name === "Uint8Array";
 }
-function Ft(e) {
+function Gr(e) {
 	if (!Number.isSafeInteger(e) || e < 0) throw Error("positive integer expected, got " + e);
 }
-function M(e, ...t) {
-	if (!Pt(e)) throw Error("Uint8Array expected");
+function N(e, ...t) {
+	if (!Wr(e)) throw Error("Uint8Array expected");
 	if (t.length > 0 && !t.includes(e.length)) throw Error("Uint8Array expected of length " + t + ", got length=" + e.length);
 }
-function It(e) {
+function Kr(e) {
 	if (typeof e != "function" || typeof e.create != "function") throw Error("Hash should be wrapped by utils.createHasher");
-	Ft(e.outputLen), Ft(e.blockLen);
+	Gr(e.outputLen), Gr(e.blockLen);
 }
-function Lt(e, t = !0) {
+function qr(e, t = !0) {
 	if (e.destroyed) throw Error("Hash instance has been destroyed");
 	if (t && e.finished) throw Error("Hash#digest() has already been called");
 }
-function Rt(e, t) {
-	M(e);
+function Jr(e, t) {
+	N(e);
 	let n = t.outputLen;
 	if (e.length < n) throw Error("digestInto() expects output buffer of length at least " + n);
 }
-function zt(...e) {
+function Yr(...e) {
 	for (let t = 0; t < e.length; t++) e[t].fill(0);
 }
-function Bt(e) {
+function Xr(e) {
 	return new DataView(e.buffer, e.byteOffset, e.byteLength);
 }
-function N(e, t) {
+function P(e, t) {
 	return e << 32 - t | e >>> t;
 }
-var Vt = typeof Uint8Array.from([]).toHex == "function" && typeof Uint8Array.fromHex == "function", Ht = /* @__PURE__ */ Array.from({ length: 256 }, (e, t) => t.toString(16).padStart(2, "0"));
-function P(e) {
-	if (M(e), Vt) return e.toHex();
+var Zr = typeof Uint8Array.from([]).toHex == "function" && typeof Uint8Array.fromHex == "function", Qr = /* @__PURE__ */ Array.from({ length: 256 }, (e, t) => t.toString(16).padStart(2, "0"));
+function $r(e) {
+	if (N(e), Zr) return e.toHex();
 	let t = "";
-	for (let n = 0; n < e.length; n++) t += Ht[e[n]];
+	for (let n = 0; n < e.length; n++) t += Qr[e[n]];
 	return t;
 }
 var F = {
@@ -1842,19 +3280,19 @@ var F = {
 	a: 97,
 	f: 102
 };
-function Ut(e) {
+function ei(e) {
 	if (e >= F._0 && e <= F._9) return e - F._0;
 	if (e >= F.A && e <= F.F) return e - (F.A - 10);
 	if (e >= F.a && e <= F.f) return e - (F.a - 10);
 }
-function Wt(e) {
+function ti(e) {
 	if (typeof e != "string") throw Error("hex string expected, got " + typeof e);
-	if (Vt) return Uint8Array.fromHex(e);
+	if (Zr) return Uint8Array.fromHex(e);
 	let t = e.length, n = t / 2;
 	if (t % 2) throw Error("hex string expected, got unpadded hex of length " + t);
 	let r = new Uint8Array(n);
 	for (let t = 0, i = 0; t < n; t++, i += 2) {
-		let n = Ut(e.charCodeAt(i)), a = Ut(e.charCodeAt(i + 1));
+		let n = ei(e.charCodeAt(i)), a = ei(e.charCodeAt(i + 1));
 		if (n === void 0 || a === void 0) {
 			let t = e[i] + e[i + 1];
 			throw Error("hex string expected, got non-hex character \"" + t + "\" at index " + i);
@@ -1863,18 +3301,18 @@ function Wt(e) {
 	}
 	return r;
 }
-function Gt(e) {
+function ni(e) {
 	if (typeof e != "string") throw Error("string expected");
 	return new Uint8Array(new TextEncoder().encode(e));
 }
-function Kt(e) {
-	return typeof e == "string" && (e = Gt(e)), M(e), e;
+function ri(e) {
+	return typeof e == "string" && (e = ni(e)), N(e), e;
 }
 function I(...e) {
 	let t = 0;
 	for (let n = 0; n < e.length; n++) {
 		let r = e[n];
-		M(r), t += r.length;
+		N(r), t += r.length;
 	}
 	let n = new Uint8Array(t);
 	for (let t = 0, r = 0; t < e.length; t++) {
@@ -1883,52 +3321,52 @@ function I(...e) {
 	}
 	return n;
 }
-var qt = class {};
-function Jt(e) {
-	let t = (t) => e().update(Kt(t)).digest(), n = e();
+var ii = class {};
+function ai(e) {
+	let t = (t) => e().update(ri(t)).digest(), n = e();
 	return t.outputLen = n.outputLen, t.blockLen = n.blockLen, t.create = () => e(), t;
 }
-function Yt(e = 32) {
-	if (j && typeof j.getRandomValues == "function") return j.getRandomValues(new Uint8Array(e));
-	if (j && typeof j.randomBytes == "function") return Uint8Array.from(j.randomBytes(e));
+function oi(e = 32) {
+	if (Ur && typeof Ur.getRandomValues == "function") return Ur.getRandomValues(new Uint8Array(e));
+	if (Ur && typeof Ur.randomBytes == "function") return Uint8Array.from(Ur.randomBytes(e));
 	throw Error("crypto.getRandomValues must be defined");
 }
 //#endregion
-//#region node_modules/@noble/hashes/esm/_md.js
-function Xt(e, t, n, r) {
+//#region ../Studio Collab/node_modules/@noble/hashes/esm/_md.js
+function si(e, t, n, r) {
 	if (typeof e.setBigUint64 == "function") return e.setBigUint64(t, n, r);
 	let i = BigInt(32), a = BigInt(4294967295), o = Number(n >> i & a), s = Number(n & a), c = r ? 4 : 0, l = r ? 0 : 4;
 	e.setUint32(t + c, o, r), e.setUint32(t + l, s, r);
 }
-function Zt(e, t, n) {
+function ci(e, t, n) {
 	return e & t ^ ~e & n;
 }
-function Qt(e, t, n) {
+function li(e, t, n) {
 	return e & t ^ e & n ^ t & n;
 }
-var $t = class extends qt {
+var ui = class extends ii {
 	constructor(e, t, n, r) {
-		super(), this.finished = !1, this.length = 0, this.pos = 0, this.destroyed = !1, this.blockLen = e, this.outputLen = t, this.padOffset = n, this.isLE = r, this.buffer = new Uint8Array(e), this.view = Bt(this.buffer);
+		super(), this.finished = !1, this.length = 0, this.pos = 0, this.destroyed = !1, this.blockLen = e, this.outputLen = t, this.padOffset = n, this.isLE = r, this.buffer = new Uint8Array(e), this.view = Xr(this.buffer);
 	}
 	update(e) {
-		Lt(this), e = Kt(e), M(e);
+		qr(this), e = ri(e), N(e);
 		let { view: t, buffer: n, blockLen: r } = this, i = e.length;
 		for (let a = 0; a < i;) {
 			let o = Math.min(r - this.pos, i - a);
 			if (o === r) {
-				let t = Bt(e);
+				let t = Xr(e);
 				for (; r <= i - a; a += r) this.process(t, a);
 			} else n.set(e.subarray(a, a + o), this.pos), this.pos += o, a += o, this.pos === r && (this.process(t, 0), this.pos = 0);
 		}
 		return this.length += e.length, this.roundClean(), this;
 	}
 	digestInto(e) {
-		Lt(this), Rt(e, this), this.finished = !0;
+		qr(this), Jr(e, this), this.finished = !0;
 		let { buffer: t, view: n, blockLen: r, isLE: i } = this, { pos: a } = this;
-		t[a++] = 128, zt(this.buffer.subarray(a)), this.padOffset > r - a && (this.process(n, 0), a = 0);
+		t[a++] = 128, Yr(this.buffer.subarray(a)), this.padOffset > r - a && (this.process(n, 0), a = 0);
 		for (let e = a; e < r; e++) t[e] = 0;
-		Xt(n, r - 8, BigInt(this.length * 8), i), this.process(n, 0);
-		let o = Bt(e), s = this.outputLen;
+		si(n, r - 8, BigInt(this.length * 8), i), this.process(n, 0);
+		let o = Xr(e), s = this.outputLen;
 		if (s % 4) throw Error("_sha2: outputLen should be aligned to 32bit");
 		let c = s / 4, l = this.get();
 		if (c > l.length) throw Error("_sha2: outputLen bigger than state");
@@ -1957,7 +3395,7 @@ var $t = class extends qt {
 	2600822924,
 	528734635,
 	1541459225
-]), en = /* @__PURE__ */ Uint32Array.from([
+]), di = /* @__PURE__ */ Uint32Array.from([
 	1116352408,
 	1899447441,
 	3049323471,
@@ -2022,7 +3460,7 @@ var $t = class extends qt {
 	2756734187,
 	3204031479,
 	3329325298
-]), R = /* @__PURE__ */ new Uint32Array(64), tn = class extends $t {
+]), R = /* @__PURE__ */ new Uint32Array(64), fi = class extends ui {
 	constructor(e = 32) {
 		super(64, e, 8, !1), this.A = L[0] | 0, this.B = L[1] | 0, this.C = L[2] | 0, this.D = L[3] | 0, this.E = L[4] | 0, this.F = L[5] | 0, this.G = L[6] | 0, this.H = L[7] | 0;
 	}
@@ -2045,26 +3483,26 @@ var $t = class extends qt {
 	process(e, t) {
 		for (let n = 0; n < 16; n++, t += 4) R[n] = e.getUint32(t, !1);
 		for (let e = 16; e < 64; e++) {
-			let t = R[e - 15], n = R[e - 2], r = N(t, 7) ^ N(t, 18) ^ t >>> 3, i = N(n, 17) ^ N(n, 19) ^ n >>> 10;
+			let t = R[e - 15], n = R[e - 2], r = P(t, 7) ^ P(t, 18) ^ t >>> 3, i = P(n, 17) ^ P(n, 19) ^ n >>> 10;
 			R[e] = i + R[e - 7] + r + R[e - 16] | 0;
 		}
 		let { A: n, B: r, C: i, D: a, E: o, F: s, G: c, H: l } = this;
 		for (let e = 0; e < 64; e++) {
-			let t = N(o, 6) ^ N(o, 11) ^ N(o, 25), u = l + t + Zt(o, s, c) + en[e] + R[e] | 0, d = (N(n, 2) ^ N(n, 13) ^ N(n, 22)) + Qt(n, r, i) | 0;
+			let t = P(o, 6) ^ P(o, 11) ^ P(o, 25), u = l + t + ci(o, s, c) + di[e] + R[e] | 0, d = (P(n, 2) ^ P(n, 13) ^ P(n, 22)) + li(n, r, i) | 0;
 			l = c, c = s, s = o, o = a + u | 0, a = i, i = r, r = n, n = u + d | 0;
 		}
 		n = n + this.A | 0, r = r + this.B | 0, i = i + this.C | 0, a = a + this.D | 0, o = o + this.E | 0, s = s + this.F | 0, c = c + this.G | 0, l = l + this.H | 0, this.set(n, r, i, a, o, s, c, l);
 	}
 	roundClean() {
-		zt(R);
+		Yr(R);
 	}
 	destroy() {
-		this.set(0, 0, 0, 0, 0, 0, 0, 0), zt(this.buffer);
+		this.set(0, 0, 0, 0, 0, 0, 0, 0), Yr(this.buffer);
 	}
-}, nn = /* @__PURE__ */ Jt(() => new tn()), rn = class extends qt {
+}, pi = /* @__PURE__ */ ai(() => new fi()), mi = class extends ii {
 	constructor(e, t) {
-		super(), this.finished = !1, this.destroyed = !1, It(e);
-		let n = Kt(t);
+		super(), this.finished = !1, this.destroyed = !1, Kr(e);
+		let n = ri(t);
 		if (this.iHash = e.create(), typeof this.iHash.update != "function") throw Error("Expected instance of class which extends utils.Hash");
 		this.blockLen = this.iHash.blockLen, this.outputLen = this.iHash.outputLen;
 		let r = this.blockLen, i = new Uint8Array(r);
@@ -2072,13 +3510,13 @@ var $t = class extends qt {
 		for (let e = 0; e < i.length; e++) i[e] ^= 54;
 		this.iHash.update(i), this.oHash = e.create();
 		for (let e = 0; e < i.length; e++) i[e] ^= 106;
-		this.oHash.update(i), zt(i);
+		this.oHash.update(i), Yr(i);
 	}
 	update(e) {
-		return Lt(this), this.iHash.update(e), this;
+		return qr(this), this.iHash.update(e), this;
 	}
 	digestInto(e) {
-		Lt(this), M(e, this.outputLen), this.finished = !0, this.iHash.digestInto(e), this.oHash.update(e), this.oHash.digestInto(e), this.destroy();
+		qr(this), N(e, this.outputLen), this.finished = !0, this.iHash.digestInto(e), this.oHash.update(e), this.oHash.digestInto(e), this.destroy();
 	}
 	digest() {
 		let e = new Uint8Array(this.oHash.outputLen);
@@ -2095,12 +3533,12 @@ var $t = class extends qt {
 	destroy() {
 		this.destroyed = !0, this.oHash.destroy(), this.iHash.destroy();
 	}
-}, an = (e, t, n) => new rn(e, t).update(n).digest();
-an.create = (e, t) => new rn(e, t);
+}, hi = (e, t, n) => new mi(e, t).update(n).digest();
+hi.create = (e, t) => new mi(e, t);
 //#endregion
-//#region node_modules/@noble/curves/esm/utils.js
-var on = /* @__PURE__ */ BigInt(0), sn = /* @__PURE__ */ BigInt(1);
-function cn(e, t = "") {
+//#region ../Studio Collab/node_modules/@noble/curves/esm/utils.js
+var gi = /* @__PURE__ */ BigInt(0), _i = /* @__PURE__ */ BigInt(1);
+function vi(e, t = "") {
 	if (typeof e != "boolean") {
 		let n = t && `"${t}"`;
 		throw Error(n + "expected boolean, got type=" + typeof e);
@@ -2108,60 +3546,60 @@ function cn(e, t = "") {
 	return e;
 }
 function z(e, t, n = "") {
-	let r = Pt(e), i = e?.length, a = t !== void 0;
+	let r = Wr(e), i = e?.length, a = t !== void 0;
 	if (!r || a && i !== t) {
 		let o = n && `"${n}" `, s = a ? ` of length ${t}` : "", c = r ? `length=${i}` : `type=${typeof e}`;
 		throw Error(o + "expected Uint8Array" + s + ", got " + c);
 	}
 	return e;
 }
-function ln(e) {
+function yi(e) {
 	let t = e.toString(16);
 	return t.length & 1 ? "0" + t : t;
 }
-function un(e) {
+function bi(e) {
 	if (typeof e != "string") throw Error("hex string expected, got " + typeof e);
-	return e === "" ? on : BigInt("0x" + e);
+	return e === "" ? gi : BigInt("0x" + e);
 }
-function B(e) {
-	return un(P(e));
+function xi(e) {
+	return bi($r(e));
 }
-function dn(e) {
-	return M(e), un(P(Uint8Array.from(e).reverse()));
+function Si(e) {
+	return N(e), bi($r(Uint8Array.from(e).reverse()));
 }
-function fn(e, t) {
-	return Wt(e.toString(16).padStart(t * 2, "0"));
+function Ci(e, t) {
+	return ti(e.toString(16).padStart(t * 2, "0"));
 }
-function pn(e, t) {
-	return fn(e, t).reverse();
+function wi(e, t) {
+	return Ci(e, t).reverse();
 }
-function V(e, t, n) {
+function B(e, t, n) {
 	let r;
 	if (typeof t == "string") try {
-		r = Wt(t);
+		r = ti(t);
 	} catch (t) {
 		throw Error(e + " must be hex string or Uint8Array, cause: " + t);
 	}
-	else if (Pt(t)) r = Uint8Array.from(t);
+	else if (Wr(t)) r = Uint8Array.from(t);
 	else throw Error(e + " must be hex string or Uint8Array");
 	let i = r.length;
 	if (typeof n == "number" && i !== n) throw Error(e + " of length " + n + " expected, got " + i);
 	return r;
 }
-var mn = (e) => typeof e == "bigint" && on <= e;
-function hn(e, t, n) {
-	return mn(e) && mn(t) && mn(n) && t <= e && e < n;
+var Ti = (e) => typeof e == "bigint" && gi <= e;
+function Ei(e, t, n) {
+	return Ti(e) && Ti(t) && Ti(n) && t <= e && e < n;
 }
-function gn(e, t, n, r) {
-	if (!hn(t, n, r)) throw Error("expected valid " + e + ": " + n + " <= n < " + r + ", got " + t);
+function Di(e, t, n, r) {
+	if (!Ei(t, n, r)) throw Error("expected valid " + e + ": " + n + " <= n < " + r + ", got " + t);
 }
-function _n(e) {
+function Oi(e) {
 	let t = 0;
-	for (; e > on; e >>= sn, t += 1);
+	for (; e > gi; e >>= _i, t += 1);
 	return t;
 }
-var vn = (e) => (sn << BigInt(e)) - sn;
-function yn(e, t, n) {
+var ki = (e) => (_i << BigInt(e)) - _i;
+function Ai(e, t, n) {
 	if (typeof e != "number" || e < 2) throw Error("hashLen must be a number");
 	if (typeof t != "number" || t < 2) throw Error("qByteLen must be a number");
 	if (typeof n != "function") throw Error("hmacFn must be a function");
@@ -2186,7 +3624,7 @@ function yn(e, t, n) {
 		return c(), n;
 	};
 }
-function bn(e, t, n = {}) {
+function ji(e, t, n = {}) {
 	if (!e || typeof e != "object") throw Error("expected valid options object");
 	function r(t, n, r) {
 		let i = e[t];
@@ -2196,7 +3634,7 @@ function bn(e, t, n = {}) {
 	}
 	Object.entries(t).forEach(([e, t]) => r(e, t, !1)), Object.entries(n).forEach(([e, t]) => r(e, t, !0));
 }
-function xn(e) {
+function Mi(e) {
 	let t = /* @__PURE__ */ new WeakMap();
 	return (n, ...r) => {
 		let i = t.get(n);
@@ -2206,74 +3644,74 @@ function xn(e) {
 	};
 }
 //#endregion
-//#region node_modules/@noble/curves/esm/abstract/modular.js
-var H = BigInt(0), U = BigInt(1), W = /* @__PURE__ */ BigInt(2), Sn = /* @__PURE__ */ BigInt(3), Cn = /* @__PURE__ */ BigInt(4), wn = /* @__PURE__ */ BigInt(5), Tn = /* @__PURE__ */ BigInt(7), En = /* @__PURE__ */ BigInt(8), Dn = /* @__PURE__ */ BigInt(9), On = /* @__PURE__ */ BigInt(16);
-function G(e, t) {
+//#region ../Studio Collab/node_modules/@noble/curves/esm/abstract/modular.js
+var V = BigInt(0), H = BigInt(1), U = /* @__PURE__ */ BigInt(2), Ni = /* @__PURE__ */ BigInt(3), Pi = /* @__PURE__ */ BigInt(4), Fi = /* @__PURE__ */ BigInt(5), Ii = /* @__PURE__ */ BigInt(7), Li = /* @__PURE__ */ BigInt(8), Ri = /* @__PURE__ */ BigInt(9), zi = /* @__PURE__ */ BigInt(16);
+function W(e, t) {
 	let n = e % t;
-	return n >= H ? n : t + n;
+	return n >= V ? n : t + n;
 }
-function K(e, t, n) {
+function G(e, t, n) {
 	let r = e;
-	for (; t-- > H;) r *= r, r %= n;
+	for (; t-- > V;) r *= r, r %= n;
 	return r;
 }
-function kn(e, t) {
-	if (e === H) throw Error("invert: expected non-zero number");
-	if (t <= H) throw Error("invert: expected positive modulus, got " + t);
-	let n = G(e, t), r = t, i = H, a = U, o = U, s = H;
-	for (; n !== H;) {
+function Bi(e, t) {
+	if (e === V) throw Error("invert: expected non-zero number");
+	if (t <= V) throw Error("invert: expected positive modulus, got " + t);
+	let n = W(e, t), r = t, i = V, a = H, o = H, s = V;
+	for (; n !== V;) {
 		let e = r / n, t = r % n, c = i - o * e, l = a - s * e;
 		r = n, n = t, i = o, a = s, o = c, s = l;
 	}
-	if (r !== U) throw Error("invert: does not exist");
-	return G(i, t);
+	if (r !== H) throw Error("invert: does not exist");
+	return W(i, t);
 }
-function An(e, t, n) {
+function Vi(e, t, n) {
 	if (!e.eql(e.sqr(t), n)) throw Error("Cannot find square root");
 }
-function jn(e, t) {
-	let n = (e.ORDER + U) / Cn, r = e.pow(t, n);
-	return An(e, r, t), r;
+function Hi(e, t) {
+	let n = (e.ORDER + H) / Pi, r = e.pow(t, n);
+	return Vi(e, r, t), r;
 }
-function Mn(e, t) {
-	let n = (e.ORDER - wn) / En, r = e.mul(t, W), i = e.pow(r, n), a = e.mul(t, i), o = e.mul(e.mul(a, W), i), s = e.mul(a, e.sub(o, e.ONE));
-	return An(e, s, t), s;
+function Ui(e, t) {
+	let n = (e.ORDER - Fi) / Li, r = e.mul(t, U), i = e.pow(r, n), a = e.mul(t, i), o = e.mul(e.mul(a, U), i), s = e.mul(a, e.sub(o, e.ONE));
+	return Vi(e, s, t), s;
 }
-function Nn(e) {
-	let t = Hn(e), n = Pn(e), r = n(t, t.neg(t.ONE)), i = n(t, r), a = n(t, t.neg(r)), o = (e + Tn) / On;
+function Wi(e) {
+	let t = $i(e), n = Gi(e), r = n(t, t.neg(t.ONE)), i = n(t, r), a = n(t, t.neg(r)), o = (e + Ii) / zi;
 	return (e, t) => {
 		let n = e.pow(t, o), s = e.mul(n, r), c = e.mul(n, i), l = e.mul(n, a), u = e.eql(e.sqr(s), t), d = e.eql(e.sqr(c), t);
 		n = e.cmov(n, s, u), s = e.cmov(l, c, d);
 		let f = e.eql(e.sqr(s), t), p = e.cmov(n, s, f);
-		return An(e, p, t), p;
+		return Vi(e, p, t), p;
 	};
 }
-function Pn(e) {
-	if (e < Sn) throw Error("sqrt is not defined for small field");
-	let t = e - U, n = 0;
-	for (; t % W === H;) t /= W, n++;
-	let r = W, i = Hn(e);
-	for (; Bn(i, r) === 1;) if (r++ > 1e3) throw Error("Cannot find square root: probably non-prime P");
-	if (n === 1) return jn;
-	let a = i.pow(r, t), o = (t + U) / W;
+function Gi(e) {
+	if (e < Ni) throw Error("sqrt is not defined for small field");
+	let t = e - H, n = 0;
+	for (; t % U === V;) t /= U, n++;
+	let r = U, i = $i(e);
+	for (; Zi(i, r) === 1;) if (r++ > 1e3) throw Error("Cannot find square root: probably non-prime P");
+	if (n === 1) return Hi;
+	let a = i.pow(r, t), o = (t + H) / U;
 	return function(e, r) {
 		if (e.is0(r)) return r;
-		if (Bn(e, r) !== 1) throw Error("Cannot find square root");
+		if (Zi(e, r) !== 1) throw Error("Cannot find square root");
 		let i = n, s = e.mul(e.ONE, a), c = e.pow(r, t), l = e.pow(r, o);
 		for (; !e.eql(c, e.ONE);) {
 			if (e.is0(c)) return e.ZERO;
 			let t = 1, n = e.sqr(c);
 			for (; !e.eql(n, e.ONE);) if (t++, n = e.sqr(n), t === i) throw Error("Cannot find square root");
-			let r = U << BigInt(i - t - 1), a = e.pow(s, r);
+			let r = H << BigInt(i - t - 1), a = e.pow(s, r);
 			i = t, s = e.sqr(a), c = e.mul(c, s), l = e.mul(l, a);
 		}
 		return l;
 	};
 }
-function Fn(e) {
-	return e % Cn === Sn ? jn : e % En === wn ? Mn : e % On === Dn ? Nn(e) : Pn(e);
+function Ki(e) {
+	return e % Pi === Ni ? Hi : e % Li === Fi ? Ui : e % zi === Ri ? Wi(e) : Gi(e);
 }
-var In = [
+var qi = [
 	"create",
 	"isValid",
 	"is0",
@@ -2292,81 +3730,81 @@ var In = [
 	"mulN",
 	"sqrN"
 ];
-function Ln(e) {
-	return bn(e, In.reduce((e, t) => (e[t] = "function", e), {
+function Ji(e) {
+	return ji(e, qi.reduce((e, t) => (e[t] = "function", e), {
 		ORDER: "bigint",
 		MASK: "bigint",
 		BYTES: "number",
 		BITS: "number"
 	})), e;
 }
-function Rn(e, t, n) {
-	if (n < H) throw Error("invalid exponent, negatives unsupported");
-	if (n === H) return e.ONE;
-	if (n === U) return t;
+function Yi(e, t, n) {
+	if (n < V) throw Error("invalid exponent, negatives unsupported");
+	if (n === V) return e.ONE;
+	if (n === H) return t;
 	let r = e.ONE, i = t;
-	for (; n > H;) n & U && (r = e.mul(r, i)), i = e.sqr(i), n >>= U;
+	for (; n > V;) n & H && (r = e.mul(r, i)), i = e.sqr(i), n >>= H;
 	return r;
 }
-function zn(e, t, n = !1) {
+function Xi(e, t, n = !1) {
 	let r = Array(t.length).fill(n ? e.ZERO : void 0), i = t.reduce((t, n, i) => e.is0(n) ? t : (r[i] = t, e.mul(t, n)), e.ONE), a = e.inv(i);
 	return t.reduceRight((t, n, i) => e.is0(n) ? t : (r[i] = e.mul(t, r[i]), e.mul(t, n)), a), r;
 }
-function Bn(e, t) {
-	let n = (e.ORDER - U) / W, r = e.pow(t, n), i = e.eql(r, e.ONE), a = e.eql(r, e.ZERO), o = e.eql(r, e.neg(e.ONE));
+function Zi(e, t) {
+	let n = (e.ORDER - H) / U, r = e.pow(t, n), i = e.eql(r, e.ONE), a = e.eql(r, e.ZERO), o = e.eql(r, e.neg(e.ONE));
 	if (!i && !a && !o) throw Error("invalid Legendre symbol result");
 	return i ? 1 : a ? 0 : -1;
 }
-function Vn(e, t) {
-	t !== void 0 && Ft(t);
+function Qi(e, t) {
+	t !== void 0 && Gr(t);
 	let n = t === void 0 ? e.toString(2).length : t;
 	return {
 		nBitLength: n,
 		nByteLength: Math.ceil(n / 8)
 	};
 }
-function Hn(e, t, n = !1, r = {}) {
-	if (e <= H) throw Error("invalid field: expected ORDER > 0, got " + e);
+function $i(e, t, n = !1, r = {}) {
+	if (e <= V) throw Error("invalid field: expected ORDER > 0, got " + e);
 	let i, a, o = !1, s;
 	if (typeof t == "object" && t) {
 		if (r.sqrt || n) throw Error("cannot specify opts in two arguments");
 		let e = t;
 		e.BITS && (i = e.BITS), e.sqrt && (a = e.sqrt), typeof e.isLE == "boolean" && (n = e.isLE), typeof e.modFromBytes == "boolean" && (o = e.modFromBytes), s = e.allowedLengths;
 	} else typeof t == "number" && (i = t), r.sqrt && (a = r.sqrt);
-	let { nBitLength: c, nByteLength: l } = Vn(e, i);
+	let { nBitLength: c, nByteLength: l } = Qi(e, i);
 	if (l > 2048) throw Error("invalid field: expected ORDER of <= 2048 bytes");
 	let u, d = Object.freeze({
 		ORDER: e,
 		isLE: n,
 		BITS: c,
 		BYTES: l,
-		MASK: vn(c),
-		ZERO: H,
-		ONE: U,
+		MASK: ki(c),
+		ZERO: V,
+		ONE: H,
 		allowedLengths: s,
-		create: (t) => G(t, e),
+		create: (t) => W(t, e),
 		isValid: (t) => {
 			if (typeof t != "bigint") throw Error("invalid field element: expected bigint, got " + typeof t);
-			return H <= t && t < e;
+			return V <= t && t < e;
 		},
-		is0: (e) => e === H,
+		is0: (e) => e === V,
 		isValidNot0: (e) => !d.is0(e) && d.isValid(e),
-		isOdd: (e) => (e & U) === U,
-		neg: (t) => G(-t, e),
+		isOdd: (e) => (e & H) === H,
+		neg: (t) => W(-t, e),
 		eql: (e, t) => e === t,
-		sqr: (t) => G(t * t, e),
-		add: (t, n) => G(t + n, e),
-		sub: (t, n) => G(t - n, e),
-		mul: (t, n) => G(t * n, e),
-		pow: (e, t) => Rn(d, e, t),
-		div: (t, n) => G(t * kn(n, e), e),
+		sqr: (t) => W(t * t, e),
+		add: (t, n) => W(t + n, e),
+		sub: (t, n) => W(t - n, e),
+		mul: (t, n) => W(t * n, e),
+		pow: (e, t) => Yi(d, e, t),
+		div: (t, n) => W(t * Bi(n, e), e),
 		sqrN: (e) => e * e,
 		addN: (e, t) => e + t,
 		subN: (e, t) => e - t,
 		mulN: (e, t) => e * t,
-		inv: (t) => kn(t, e),
-		sqrt: a || ((t) => (u ||= Fn(e), u(d, t))),
-		toBytes: (e) => n ? pn(e, l) : fn(e, l),
+		inv: (t) => Bi(t, e),
+		sqrt: a || ((t) => (u ||= Ki(e), u(d, t))),
+		toBytes: (e) => n ? wi(e, l) : Ci(e, l),
 		fromBytes: (t, r = !0) => {
 			if (s) {
 				if (!s.includes(t.length) || t.length > l) throw Error("Field.fromBytes: expected " + s + " bytes, got " + t.length);
@@ -2374,58 +3812,58 @@ function Hn(e, t, n = !1, r = {}) {
 				e.set(t, n ? 0 : e.length - t.length), t = e;
 			}
 			if (t.length !== l) throw Error("Field.fromBytes: expected " + l + " bytes, got " + t.length);
-			let i = n ? dn(t) : B(t);
-			if (o && (i = G(i, e)), !r && !d.isValid(i)) throw Error("invalid field element: outside of range 0..ORDER");
+			let i = n ? Si(t) : xi(t);
+			if (o && (i = W(i, e)), !r && !d.isValid(i)) throw Error("invalid field element: outside of range 0..ORDER");
 			return i;
 		},
-		invertBatch: (e) => zn(d, e),
+		invertBatch: (e) => Xi(d, e),
 		cmov: (e, t, n) => n ? t : e
 	});
 	return Object.freeze(d);
 }
-function Un(e) {
+function ea(e) {
 	if (typeof e != "bigint") throw Error("field order must be bigint");
 	let t = e.toString(2).length;
 	return Math.ceil(t / 8);
 }
-function Wn(e) {
-	let t = Un(e);
+function ta(e) {
+	let t = ea(e);
 	return t + Math.ceil(t / 2);
 }
-function Gn(e, t, n = !1) {
-	let r = e.length, i = Un(t), a = Wn(t);
+function na(e, t, n = !1) {
+	let r = e.length, i = ea(t), a = ta(t);
 	if (r < 16 || r < a || r > 1024) throw Error("expected " + a + "-1024 bytes of input, got " + r);
-	let o = G(n ? dn(e) : B(e), t - U) + U;
-	return n ? pn(o, i) : fn(o, i);
+	let o = W(n ? Si(e) : xi(e), t - H) + H;
+	return n ? wi(o, i) : Ci(o, i);
 }
 //#endregion
-//#region node_modules/@noble/curves/esm/abstract/curve.js
-var Kn = BigInt(0), q = BigInt(1);
-function qn(e, t) {
+//#region ../Studio Collab/node_modules/@noble/curves/esm/abstract/curve.js
+var ra = BigInt(0), K = BigInt(1);
+function ia(e, t) {
 	let n = t.negate();
 	return e ? n : t;
 }
-function Jn(e, t) {
-	let n = zn(e.Fp, t.map((e) => e.Z));
+function aa(e, t) {
+	let n = Xi(e.Fp, t.map((e) => e.Z));
 	return t.map((t, r) => e.fromAffine(t.toAffine(n[r])));
 }
-function Yn(e, t) {
+function oa(e, t) {
 	if (!Number.isSafeInteger(e) || e <= 0 || e > t) throw Error("invalid window size, expected [1.." + t + "], got W=" + e);
 }
-function Xn(e, t) {
-	Yn(e, t);
+function sa(e, t) {
+	oa(e, t);
 	let n = Math.ceil(t / e) + 1, r = 2 ** (e - 1), i = 2 ** e;
 	return {
 		windows: n,
 		windowSize: r,
-		mask: vn(e),
+		mask: ki(e),
 		maxNumber: i,
 		shiftBy: BigInt(e)
 	};
 }
-function Zn(e, t, n) {
+function ca(e, t, n) {
 	let { windowSize: r, mask: i, maxNumber: a, shiftBy: o } = n, s = Number(e & i), c = e >> o;
-	s > r && (s -= a, c += q);
+	s > r && (s -= a, c += K);
 	let l = t * r, u = l + Math.abs(s) - 1, d = s === 0, f = s < 0, p = t % 2 != 0;
 	return {
 		nextN: c,
@@ -2436,36 +3874,36 @@ function Zn(e, t, n) {
 		offsetF: l
 	};
 }
-function Qn(e, t) {
+function la(e, t) {
 	if (!Array.isArray(e)) throw Error("array expected");
 	e.forEach((e, n) => {
 		if (!(e instanceof t)) throw Error("invalid point at index " + n);
 	});
 }
-function $n(e, t) {
+function ua(e, t) {
 	if (!Array.isArray(e)) throw Error("array of scalars expected");
 	e.forEach((e, n) => {
 		if (!t.isValid(e)) throw Error("invalid scalar at index " + n);
 	});
 }
-var er = /* @__PURE__ */ new WeakMap(), tr = /* @__PURE__ */ new WeakMap();
-function nr(e) {
-	return tr.get(e) || 1;
+var da = /* @__PURE__ */ new WeakMap(), fa = /* @__PURE__ */ new WeakMap();
+function pa(e) {
+	return fa.get(e) || 1;
 }
-function rr(e) {
-	if (e !== Kn) throw Error("invalid wNAF");
+function ma(e) {
+	if (e !== ra) throw Error("invalid wNAF");
 }
-var ir = class {
+var ha = class {
 	constructor(e, t) {
 		this.BASE = e.BASE, this.ZERO = e.ZERO, this.Fn = e.Fn, this.bits = t;
 	}
 	_unsafeLadder(e, t, n = this.ZERO) {
 		let r = e;
-		for (; t > Kn;) t & q && (n = n.add(r)), r = r.double(), t >>= q;
+		for (; t > ra;) t & K && (n = n.add(r)), r = r.double(), t >>= K;
 		return n;
 	}
 	precomputeWindow(e, t) {
-		let { windows: n, windowSize: r } = Xn(t, this.bits), i = [], a = e, o = a;
+		let { windows: n, windowSize: r } = sa(t, this.bits), i = [], a = e, o = a;
 		for (let e = 0; e < n; e++) {
 			o = a, i.push(o);
 			for (let e = 1; e < r; e++) o = o.add(a), i.push(o);
@@ -2475,61 +3913,61 @@ var ir = class {
 	}
 	wNAF(e, t, n) {
 		if (!this.Fn.isValid(n)) throw Error("invalid scalar");
-		let r = this.ZERO, i = this.BASE, a = Xn(e, this.bits);
+		let r = this.ZERO, i = this.BASE, a = sa(e, this.bits);
 		for (let e = 0; e < a.windows; e++) {
-			let { nextN: o, offset: s, isZero: c, isNeg: l, isNegF: u, offsetF: d } = Zn(n, e, a);
-			n = o, c ? i = i.add(qn(u, t[d])) : r = r.add(qn(l, t[s]));
+			let { nextN: o, offset: s, isZero: c, isNeg: l, isNegF: u, offsetF: d } = ca(n, e, a);
+			n = o, c ? i = i.add(ia(u, t[d])) : r = r.add(ia(l, t[s]));
 		}
-		return rr(n), {
+		return ma(n), {
 			p: r,
 			f: i
 		};
 	}
 	wNAFUnsafe(e, t, n, r = this.ZERO) {
-		let i = Xn(e, this.bits);
-		for (let e = 0; e < i.windows && n !== Kn; e++) {
-			let { nextN: a, offset: o, isZero: s, isNeg: c } = Zn(n, e, i);
+		let i = sa(e, this.bits);
+		for (let e = 0; e < i.windows && n !== ra; e++) {
+			let { nextN: a, offset: o, isZero: s, isNeg: c } = ca(n, e, i);
 			if (n = a, !s) {
 				let e = t[o];
 				r = r.add(c ? e.negate() : e);
 			}
 		}
-		return rr(n), r;
+		return ma(n), r;
 	}
 	getPrecomputes(e, t, n) {
-		let r = er.get(t);
-		return r || (r = this.precomputeWindow(t, e), e !== 1 && (typeof n == "function" && (r = n(r)), er.set(t, r))), r;
+		let r = da.get(t);
+		return r || (r = this.precomputeWindow(t, e), e !== 1 && (typeof n == "function" && (r = n(r)), da.set(t, r))), r;
 	}
 	cached(e, t, n) {
-		let r = nr(e);
+		let r = pa(e);
 		return this.wNAF(r, this.getPrecomputes(r, e, n), t);
 	}
 	unsafe(e, t, n, r) {
-		let i = nr(e);
+		let i = pa(e);
 		return i === 1 ? this._unsafeLadder(e, t, r) : this.wNAFUnsafe(i, this.getPrecomputes(i, e, n), t, r);
 	}
 	createCache(e, t) {
-		Yn(t, this.bits), tr.set(e, t), er.delete(e);
+		oa(t, this.bits), fa.set(e, t), da.delete(e);
 	}
 	hasCache(e) {
-		return nr(e) !== 1;
+		return pa(e) !== 1;
 	}
 };
-function ar(e, t, n, r) {
+function ga(e, t, n, r) {
 	let i = t, a = e.ZERO, o = e.ZERO;
-	for (; n > Kn || r > Kn;) n & q && (a = a.add(i)), r & q && (o = o.add(i)), i = i.double(), n >>= q, r >>= q;
+	for (; n > ra || r > ra;) n & K && (a = a.add(i)), r & K && (o = o.add(i)), i = i.double(), n >>= K, r >>= K;
 	return {
 		p1: a,
 		p2: o
 	};
 }
-function or(e, t, n, r) {
-	Qn(n, e), $n(r, t);
+function _a(e, t, n, r) {
+	la(n, e), ua(r, t);
 	let i = n.length, a = r.length;
 	if (i !== a) throw Error("arrays of points and scalars must have equal length");
-	let o = e.ZERO, s = _n(BigInt(i)), c = 1;
+	let o = e.ZERO, s = Oi(BigInt(i)), c = 1;
 	s > 12 ? c = s - 3 : s > 4 ? c = s - 2 : s > 0 && (c = 2);
-	let l = vn(c), u = Array(Number(l) + 1).fill(o), d = Math.floor((t.BITS - 1) / c) * c, f = o;
+	let l = ki(c), u = Array(Number(l) + 1).fill(o), d = Math.floor((t.BITS - 1) / c) * c, f = o;
 	for (let e = d; e >= 0; e -= c) {
 		u.fill(o);
 		for (let t = 0; t < a; t++) {
@@ -2542,14 +3980,14 @@ function or(e, t, n, r) {
 	}
 	return f;
 }
-function sr(e, t, n) {
+function va(e, t, n) {
 	if (t) {
 		if (t.ORDER !== e) throw Error("Field.ORDER must match order: Fp == p, Fn == n");
-		return Ln(t), t;
+		return Ji(t), t;
 	}
-	return Hn(e, { isLE: n });
+	return $i(e, { isLE: n });
 }
-function cr(e, t, n = {}, r) {
+function ya(e, t, n = {}, r) {
 	if (r === void 0 && (r = e === "edwards"), !t || typeof t != "object") throw Error(`expected valid ${e} CURVE object`);
 	for (let e of [
 		"p",
@@ -2557,9 +3995,9 @@ function cr(e, t, n = {}, r) {
 		"h"
 	]) {
 		let n = t[e];
-		if (!(typeof n == "bigint" && n > Kn)) throw Error(`CURVE.${e} must be positive bigint`);
+		if (!(typeof n == "bigint" && n > ra)) throw Error(`CURVE.${e} must be positive bigint`);
 	}
-	let i = sr(t.p, n.Fp, r), a = sr(t.n, n.Fn, r), o = [
+	let i = va(t.p, n.Fp, r), a = va(t.n, n.Fn, r), o = [
 		"Gx",
 		"Gy",
 		"a",
@@ -2573,13 +4011,13 @@ function cr(e, t, n = {}, r) {
 	};
 }
 //#endregion
-//#region node_modules/@noble/curves/esm/abstract/weierstrass.js
-var lr = (e, t) => (e + (e >= 0 ? t : -t) / mr) / t;
-function ur(e, t, n) {
-	let [[r, i], [a, o]] = t, s = lr(o * e, n), c = lr(-i * e, n), l = e - s * r - c * a, u = -s * i - c * o, d = l < Y, f = u < Y;
+//#region ../Studio Collab/node_modules/@noble/curves/esm/abstract/weierstrass.js
+var ba = (e, t) => (e + (e >= 0 ? t : -t) / Ta) / t;
+function xa(e, t, n) {
+	let [[r, i], [a, o]] = t, s = ba(o * e, n), c = ba(-i * e, n), l = e - s * r - c * a, u = -s * i - c * o, d = l < J, f = u < J;
 	d && (l = -l), f && (u = -u);
-	let p = vn(Math.ceil(_n(n) / 2)) + pr;
-	if (l < Y || l >= p || u < Y || u >= p) throw Error("splitScalar (endomorphism): failed, k=" + e);
+	let p = ki(Math.ceil(Oi(n) / 2)) + wa;
+	if (l < J || l >= p || u < J || u >= p) throw Error("splitScalar (endomorphism): failed, k=" + e);
 	return {
 		k1neg: d,
 		k1: l,
@@ -2587,7 +4025,7 @@ function ur(e, t, n) {
 		k2: u
 	};
 }
-function dr(e) {
+function Sa(e) {
 	if (![
 		"compact",
 		"recovered",
@@ -2595,12 +4033,12 @@ function dr(e) {
 	].includes(e)) throw Error("Signature format must be \"compact\", \"recovered\", or \"der\"");
 	return e;
 }
-function fr(e, t) {
+function Ca(e, t) {
 	let n = {};
 	for (let r of Object.keys(t)) n[r] = e[r] === void 0 ? t[r] : e[r];
-	return cn(n.lowS, "lowS"), cn(n.prehash, "prehash"), n.format !== void 0 && dr(n.format), n;
+	return vi(n.lowS, "lowS"), vi(n.prehash, "prehash"), n.format !== void 0 && Sa(n.format), n;
 }
-var J = {
+var q = {
 	Err: class extends Error {
 		constructor(e = "") {
 			super(e);
@@ -2608,16 +4046,16 @@ var J = {
 	},
 	_tlv: {
 		encode: (e, t) => {
-			let { Err: n } = J;
+			let { Err: n } = q;
 			if (e < 0 || e > 256) throw new n("tlv.encode: wrong tag");
 			if (t.length & 1) throw new n("tlv.encode: unpadded data");
-			let r = t.length / 2, i = ln(r);
+			let r = t.length / 2, i = yi(r);
 			if (i.length / 2 & 128) throw new n("tlv.encode: long form length too big");
-			let a = r > 127 ? ln(i.length / 2 | 128) : "";
-			return ln(e) + a + i + t;
+			let a = r > 127 ? yi(i.length / 2 | 128) : "";
+			return yi(e) + a + i + t;
 		},
 		decode(e, t) {
-			let { Err: n } = J, r = 0;
+			let { Err: n } = q, r = 0;
 			if (e < 0 || e > 256) throw new n("tlv.encode: wrong tag");
 			if (t.length < 2 || t[r++] !== e) throw new n("tlv.decode: wrong tlv");
 			let i = t[r++], a = !!(i & 128), o = 0;
@@ -2642,21 +4080,21 @@ var J = {
 	},
 	_int: {
 		encode(e) {
-			let { Err: t } = J;
-			if (e < Y) throw new t("integer: negative integers are not allowed");
-			let n = ln(e);
+			let { Err: t } = q;
+			if (e < J) throw new t("integer: negative integers are not allowed");
+			let n = yi(e);
 			if (Number.parseInt(n[0], 16) & 8 && (n = "00" + n), n.length & 1) throw new t("unexpected DER parsing assertion: unpadded hex");
 			return n;
 		},
 		decode(e) {
-			let { Err: t } = J;
+			let { Err: t } = q;
 			if (e[0] & 128) throw new t("invalid signature integer: negative");
 			if (e[0] === 0 && !(e[1] & 128)) throw new t("invalid signature integer: unnecessary leading zero");
-			return B(e);
+			return xi(e);
 		}
 	},
 	toSig(e) {
-		let { Err: t, _int: n, _tlv: r } = J, i = V("signature", e), { v: a, l: o } = r.decode(48, i);
+		let { Err: t, _int: n, _tlv: r } = q, i = B("signature", e), { v: a, l: o } = r.decode(48, i);
 		if (o.length) throw new t("invalid signature: left bytes after parsing");
 		let { v: s, l: c } = r.decode(2, a), { v: l, l: u } = r.decode(2, c);
 		if (u.length) throw new t("invalid signature: left bytes after parsing");
@@ -2666,15 +4104,15 @@ var J = {
 		};
 	},
 	hexFromSig(e) {
-		let { _tlv: t, _int: n } = J, r = t.encode(2, n.encode(e.r)) + t.encode(2, n.encode(e.s));
+		let { _tlv: t, _int: n } = q, r = t.encode(2, n.encode(e.r)) + t.encode(2, n.encode(e.s));
 		return t.encode(48, r);
 	}
-}, Y = BigInt(0), pr = BigInt(1), mr = BigInt(2), hr = BigInt(3), gr = BigInt(4);
-function X(e, t) {
+}, J = BigInt(0), wa = BigInt(1), Ta = BigInt(2), Ea = BigInt(3), Da = BigInt(4);
+function Y(e, t) {
 	let { BYTES: n } = e, r;
 	if (typeof t == "bigint") r = t;
 	else {
-		let i = V("private key", t);
+		let i = B("private key", t);
 		try {
 			r = e.fromBytes(i);
 		} catch {
@@ -2684,9 +4122,9 @@ function X(e, t) {
 	if (!e.isValidNot0(r)) throw Error("invalid private key: out of range [1..N-1]");
 	return r;
 }
-function _r(e, t = {}) {
-	let n = cr("weierstrass", e, t), { Fp: r, Fn: i } = n, a = n.CURVE, { h: o, n: s } = a;
-	bn(t, {}, {
+function Oa(e, t = {}) {
+	let n = ya("weierstrass", e, t), { Fp: r, Fn: i } = n, a = n.CURVE, { h: o, n: s } = a;
+	ji(t, {}, {
 		allowInfinityPoint: "boolean",
 		clearCofactor: "function",
 		isTorsionFree: "function",
@@ -2697,13 +4135,13 @@ function _r(e, t = {}) {
 	});
 	let { endo: c } = t;
 	if (c && (!r.is0(a.a) || typeof c.beta != "bigint" || !Array.isArray(c.basises))) throw Error("invalid endo: expected \"beta\": bigint and \"basises\": array");
-	let l = yr(r, i);
+	let l = Aa(r, i);
 	function u() {
 		if (!r.isOdd) throw Error("compression is not supported: Field does not have .isOdd()");
 	}
 	function d(e, t, n) {
 		let { x: i, y: a } = t.toAffine(), o = r.toBytes(i);
-		return cn(n, "isCompressed"), n ? (u(), I(vr(!r.isOdd(a)), o)) : I(Uint8Array.of(4), o, r.toBytes(a));
+		return vi(n, "isCompressed"), n ? (u(), I(ka(!r.isOdd(a)), o)) : I(Uint8Array.of(4), o, r.toBytes(a));
 	}
 	function f(e) {
 		z(e, void 0, "Point");
@@ -2745,7 +4183,7 @@ function _r(e, t = {}) {
 		return r.eql(n, i);
 	}
 	if (!g(a.Gx, a.Gy)) throw Error("bad curve params: generator point");
-	let _ = r.mul(r.pow(a.a, hr), gr), v = r.mul(r.sqr(a.b), BigInt(27));
+	let _ = r.mul(r.pow(a.a, Ea), Da), v = r.mul(r.sqr(a.b), BigInt(27));
 	if (r.is0(r.add(_, v))) throw Error("bad curve params: a or b");
 	function y(e, t, n = !1) {
 		if (!r.isValid(t) || n && r.is0(t)) throw Error(`bad point coordinate ${e}`);
@@ -2756,9 +4194,9 @@ function _r(e, t = {}) {
 	}
 	function x(e) {
 		if (!c || !c.basises) throw Error("no endo");
-		return ur(e, c.basises, i.ORDER);
+		return xa(e, c.basises, i.ORDER);
 	}
-	let S = xn((e, t) => {
+	let S = Mi((e, t) => {
 		let { X: n, Y: i, Z: a } = e;
 		if (r.eql(a, r.ONE)) return {
 			x: n,
@@ -2776,7 +4214,7 @@ function _r(e, t = {}) {
 			x: s,
 			y: c
 		};
-	}), C = xn((e) => {
+	}), C = Mi((e) => {
 		if (e.is0()) {
 			if (t.allowInfinityPoint && !r.is0(e.Y)) return;
 			throw Error("bad point: ZERO");
@@ -2788,7 +4226,7 @@ function _r(e, t = {}) {
 		return !0;
 	});
 	function w(e, t, n, i, a) {
-		return n = new T(r.mul(n.X, e), n.Y, n.Z), t = qn(i, t), n = qn(a, n), t.add(n);
+		return n = new T(r.mul(n.X, e), n.Y, n.Z), t = ia(i, t), n = ia(a, n), t.add(n);
 	}
 	class T {
 		constructor(e, t, n) {
@@ -2808,7 +4246,7 @@ function _r(e, t = {}) {
 			return t.assertValidity(), t;
 		}
 		static fromHex(e) {
-			return T.fromBytes(V("pointHex", e));
+			return T.fromBytes(B("pointHex", e));
 		}
 		get x() {
 			return this.toAffine().x;
@@ -2817,7 +4255,7 @@ function _r(e, t = {}) {
 			return this.toAffine().y;
 		}
 		precompute(e = 8, t = !0) {
-			return D.createCache(this, e), t || this.multiply(hr), this;
+			return D.createCache(this, e), t || this.multiply(Ea), this;
 		}
 		assertValidity() {
 			C(this);
@@ -2836,12 +4274,12 @@ function _r(e, t = {}) {
 			return new T(this.X, r.neg(this.Y), this.Z);
 		}
 		double() {
-			let { a: e, b: t } = a, n = r.mul(t, hr), { X: i, Y: o, Z: s } = this, c = r.ZERO, l = r.ZERO, u = r.ZERO, d = r.mul(i, i), f = r.mul(o, o), p = r.mul(s, s), m = r.mul(i, o);
+			let { a: e, b: t } = a, n = r.mul(t, Ea), { X: i, Y: o, Z: s } = this, c = r.ZERO, l = r.ZERO, u = r.ZERO, d = r.mul(i, i), f = r.mul(o, o), p = r.mul(s, s), m = r.mul(i, o);
 			return m = r.add(m, m), u = r.mul(i, s), u = r.add(u, u), c = r.mul(e, u), l = r.mul(n, p), l = r.add(c, l), c = r.sub(f, l), l = r.add(f, l), l = r.mul(c, l), c = r.mul(m, c), u = r.mul(n, u), p = r.mul(e, p), m = r.sub(d, p), m = r.mul(e, m), m = r.add(m, u), u = r.add(d, d), d = r.add(u, d), d = r.add(d, p), d = r.mul(d, m), l = r.add(l, d), p = r.mul(o, s), p = r.add(p, p), d = r.mul(p, m), c = r.sub(c, d), u = r.mul(p, f), u = r.add(u, u), u = r.add(u, u), new T(c, l, u);
 		}
 		add(e) {
 			b(e);
-			let { X: t, Y: n, Z: i } = this, { X: o, Y: s, Z: c } = e, l = r.ZERO, u = r.ZERO, d = r.ZERO, f = a.a, p = r.mul(a.b, hr), m = r.mul(t, o), h = r.mul(n, s), g = r.mul(i, c), _ = r.add(t, n), v = r.add(o, s);
+			let { X: t, Y: n, Z: i } = this, { X: o, Y: s, Z: c } = e, l = r.ZERO, u = r.ZERO, d = r.ZERO, f = a.a, p = r.mul(a.b, Ea), m = r.mul(t, o), h = r.mul(n, s), g = r.mul(i, c), _ = r.add(t, n), v = r.add(o, s);
 			_ = r.mul(_, v), v = r.add(m, h), _ = r.sub(_, v), v = r.add(t, i);
 			let y = r.add(o, c);
 			return v = r.mul(v, y), y = r.add(m, g), v = r.sub(v, y), y = r.add(n, i), l = r.add(s, c), y = r.mul(y, l), l = r.add(h, g), y = r.sub(y, l), d = r.mul(f, v), l = r.mul(p, g), d = r.add(l, d), l = r.sub(h, d), d = r.add(h, d), u = r.mul(l, d), h = r.add(m, m), h = r.add(h, m), g = r.mul(f, g), v = r.mul(p, v), h = r.add(h, g), g = r.sub(m, g), g = r.mul(f, g), v = r.add(v, g), m = r.mul(h, v), u = r.add(u, m), m = r.mul(y, v), l = r.mul(_, l), l = r.sub(l, m), m = r.mul(_, h), d = r.mul(y, d), d = r.add(d, m), new T(l, u, d);
@@ -2855,7 +4293,7 @@ function _r(e, t = {}) {
 		multiply(e) {
 			let { endo: n } = t;
 			if (!i.isValidNot0(e)) throw Error("invalid scalar: out of range");
-			let r, a, o = (e) => D.cached(this, e, (e) => Jn(T, e));
+			let r, a, o = (e) => D.cached(this, e, (e) => aa(T, e));
 			if (n) {
 				let { k1neg: t, k1: i, k2neg: s, k2: c } = x(e), { p: l, f: u } = o(i), { p: d, f } = o(c);
 				a = u.add(f), r = w(n.beta, l, d, t, s);
@@ -2863,16 +4301,16 @@ function _r(e, t = {}) {
 				let { p: t, f: n } = o(e);
 				r = t, a = n;
 			}
-			return Jn(T, [r, a])[0];
+			return aa(T, [r, a])[0];
 		}
 		multiplyUnsafe(e) {
 			let { endo: n } = t, r = this;
 			if (!i.isValid(e)) throw Error("invalid scalar: out of range");
-			if (e === Y || r.is0()) return T.ZERO;
-			if (e === pr) return r;
+			if (e === J || r.is0()) return T.ZERO;
+			if (e === wa) return r;
 			if (D.hasCache(this)) return this.multiply(e);
 			if (n) {
-				let { k1neg: t, k1: i, k2neg: a, k2: o } = x(e), { p1: s, p2: c } = ar(T, r, i, o);
+				let { k1neg: t, k1: i, k2neg: a, k2: o } = x(e), { p1: s, p2: c } = ga(T, r, i, o);
 				return w(n.beta, s, c, t, a);
 			}
 			return D.unsafe(r, e);
@@ -2886,20 +4324,20 @@ function _r(e, t = {}) {
 		}
 		isTorsionFree() {
 			let { isTorsionFree: e } = t;
-			return o === pr ? !0 : e ? e(T, this) : D.unsafe(this, s).is0();
+			return o === wa ? !0 : e ? e(T, this) : D.unsafe(this, s).is0();
 		}
 		clearCofactor() {
 			let { clearCofactor: e } = t;
-			return o === pr ? this : e ? e(T, this) : this.multiplyUnsafe(o);
+			return o === wa ? this : e ? e(T, this) : this.multiplyUnsafe(o);
 		}
 		isSmallOrder() {
 			return this.multiplyUnsafe(o).is0();
 		}
 		toBytes(e = !0) {
-			return cn(e, "isCompressed"), this.assertValidity(), p(T, this, e);
+			return vi(e, "isCompressed"), this.assertValidity(), p(T, this, e);
 		}
 		toHex(e = !0) {
-			return P(this.toBytes(e));
+			return $r(this.toBytes(e));
 		}
 		toString() {
 			return `<Point ${this.is0() ? "ZERO" : this.toHex()}>`;
@@ -2920,23 +4358,23 @@ function _r(e, t = {}) {
 			this.precompute(e);
 		}
 		static normalizeZ(e) {
-			return Jn(T, e);
+			return aa(T, e);
 		}
 		static msm(e, t) {
-			return or(T, i, e, t);
+			return _a(T, i, e, t);
 		}
 		static fromPrivateKey(e) {
-			return T.BASE.multiply(X(i, e));
+			return T.BASE.multiply(Y(i, e));
 		}
 	}
 	T.BASE = new T(a.Gx, a.Gy, r.ONE), T.ZERO = new T(r.ZERO, r.ONE, r.ZERO), T.Fp = r, T.Fn = i;
-	let E = i.BITS, D = new ir(T, t.endo ? Math.ceil(E / 2) : E);
+	let E = i.BITS, D = new ha(T, t.endo ? Math.ceil(E / 2) : E);
 	return T.BASE.precompute(8), T;
 }
-function vr(e) {
+function ka(e) {
 	return Uint8Array.of(e ? 2 : 3);
 }
-function yr(e, t) {
+function Aa(e, t) {
 	return {
 		secretKey: t.BYTES,
 		publicKey: 1 + e.BYTES,
@@ -2945,11 +4383,11 @@ function yr(e, t) {
 		signature: 2 * t.BYTES
 	};
 }
-function br(e, t = {}) {
-	let { Fn: n } = e, r = t.randomBytes || Yt, i = Object.assign(yr(e.Fp, n), { seed: Wn(n.ORDER) });
+function ja(e, t = {}) {
+	let { Fn: n } = e, r = t.randomBytes || oi, i = Object.assign(Aa(e.Fp, n), { seed: ta(n.ORDER) });
 	function a(e) {
 		try {
-			return !!X(n, e);
+			return !!Y(n, e);
 		} catch {
 			return !1;
 		}
@@ -2964,10 +4402,10 @@ function br(e, t = {}) {
 		}
 	}
 	function s(e = r(i.seed)) {
-		return Gn(z(e, i.seed, "seed"), n.ORDER);
+		return na(z(e, i.seed, "seed"), n.ORDER);
 	}
 	function c(t, r = !0) {
-		return e.BASE.multiply(X(n, t)).toBytes(r);
+		return e.BASE.multiply(Y(n, t)).toBytes(r);
 	}
 	function l(e) {
 		let t = s(e);
@@ -2981,13 +4419,13 @@ function br(e, t = {}) {
 		if (t instanceof e) return !0;
 		let { secretKey: r, publicKey: a, publicKeyUncompressed: o } = i;
 		if (n.allowedLengths || r === a) return;
-		let s = V("key", t).length;
+		let s = B("key", t).length;
 		return s === a || s === o;
 	}
 	function d(t, r, i = !0) {
 		if (u(t) === !0) throw Error("first arg must be private key");
 		if (u(r) === !1) throw Error("second arg must be public key");
-		let a = X(n, t);
+		let a = Y(n, t);
 		return e.fromHex(r).multiply(a).toBytes(i);
 	}
 	return Object.freeze({
@@ -3001,7 +4439,7 @@ function br(e, t = {}) {
 			randomSecretKey: s,
 			isValidPrivateKey: a,
 			randomPrivateKey: s,
-			normPrivateKeyToScalar: (e) => X(n, e),
+			normPrivateKeyToScalar: (e) => Y(n, e),
 			precompute(t = 8, n = e.BASE) {
 				return n.precompute(t, !1);
 			}
@@ -3009,29 +4447,29 @@ function br(e, t = {}) {
 		lengths: i
 	});
 }
-function xr(e, t, n = {}) {
-	It(t), bn(n, {}, {
+function Ma(e, t, n = {}) {
+	Kr(t), ji(n, {}, {
 		hmac: "function",
 		lowS: "boolean",
 		randomBytes: "function",
 		bits2int: "function",
 		bits2int_modN: "function"
 	});
-	let r = n.randomBytes || Yt, i = n.hmac || ((e, ...n) => an(t, e, I(...n))), { Fp: a, Fn: o } = e, { ORDER: s, BITS: c } = o, { keygen: l, getPublicKey: u, getSharedSecret: d, utils: f, lengths: p } = br(e, n), m = {
+	let r = n.randomBytes || oi, i = n.hmac || ((e, ...n) => hi(t, e, I(...n))), { Fp: a, Fn: o } = e, { ORDER: s, BITS: c } = o, { keygen: l, getPublicKey: u, getSharedSecret: d, utils: f, lengths: p } = ja(e, n), m = {
 		prehash: !1,
 		lowS: typeof n.lowS == "boolean" && n.lowS,
 		format: void 0,
 		extraEntropy: !1
 	}, h = "compact";
 	function g(e) {
-		return e > s >> pr;
+		return e > s >> wa;
 	}
 	function _(e, t) {
 		if (!o.isValidNot0(t)) throw Error(`invalid signature ${e}: out of range 1..Point.Fn.ORDER`);
 		return t;
 	}
 	function v(e, t) {
-		dr(t);
+		Sa(t);
 		let n = p.signature;
 		return z(e, t === "compact" ? n : t === "recovered" ? n + 1 : void 0, `${t} signature`);
 	}
@@ -3043,7 +4481,7 @@ function xr(e, t, n = {}) {
 			v(e, t);
 			let n;
 			if (t === "der") {
-				let { r: t, s: n } = J.toSig(z(e));
+				let { r: t, s: n } = q.toSig(z(e));
 				return new y(t, n);
 			}
 			t === "recovered" && (n = e[0], t = "compact", e = e.subarray(1));
@@ -3051,7 +4489,7 @@ function xr(e, t, n = {}) {
 			return new y(o.fromBytes(i), o.fromBytes(a), n);
 		}
 		static fromHex(e, t) {
-			return this.fromBytes(Wt(e), t);
+			return this.fromBytes(ti(e), t);
 		}
 		addRecoveryBit(e) {
 			return new y(this.r, this.s, e);
@@ -3064,10 +4502,10 @@ function xr(e, t, n = {}) {
 				2,
 				3
 			].includes(c)) throw Error("recovery id invalid");
-			if (s * mr < n && c > 1) throw Error("recovery id is ambiguous for h>1 curve");
+			if (s * Ta < n && c > 1) throw Error("recovery id is ambiguous for h>1 curve");
 			let l = c === 2 || c === 3 ? r + s : r;
 			if (!a.isValid(l)) throw Error("recovery id 2 or 3 invalid");
-			let u = a.toBytes(l), d = e.fromBytes(I(vr(!(c & 1)), u)), f = o.inv(l), p = x(V("msgHash", t)), m = o.create(-p * f), h = o.create(i * f), g = e.BASE.multiplyUnsafe(m).add(d.multiplyUnsafe(h));
+			let u = a.toBytes(l), d = e.fromBytes(I(ka(!(c & 1)), u)), f = o.inv(l), p = x(B("msgHash", t)), m = o.create(-p * f), h = o.create(i * f), g = e.BASE.multiplyUnsafe(m).add(d.multiplyUnsafe(h));
 			if (g.is0()) throw Error("point at infinify");
 			return g.assertValidity(), g;
 		}
@@ -3075,7 +4513,7 @@ function xr(e, t, n = {}) {
 			return g(this.s);
 		}
 		toBytes(e = h) {
-			if (dr(e), e === "der") return Wt(J.hexFromSig(this));
+			if (Sa(e), e === "der") return ti(q.hexFromSig(this));
 			let t = o.toBytes(this.r), n = o.toBytes(this.s);
 			if (e === "recovered") {
 				if (this.recovery == null) throw Error("recovery bit must be present");
@@ -3084,14 +4522,14 @@ function xr(e, t, n = {}) {
 			return I(t, n);
 		}
 		toHex(e) {
-			return P(this.toBytes(e));
+			return $r(this.toBytes(e));
 		}
 		assertValidity() {}
 		static fromCompact(e) {
-			return y.fromBytes(V("sig", e), "compact");
+			return y.fromBytes(B("sig", e), "compact");
 		}
 		static fromDER(e) {
-			return y.fromBytes(V("sig", e), "der");
+			return y.fromBytes(B("sig", e), "der");
 		}
 		normalizeS() {
 			return this.hasHighS() ? new y(this.r, o.neg(this.s), this.recovery) : this;
@@ -3100,46 +4538,46 @@ function xr(e, t, n = {}) {
 			return this.toBytes("der");
 		}
 		toDERHex() {
-			return P(this.toBytes("der"));
+			return $r(this.toBytes("der"));
 		}
 		toCompactRawBytes() {
 			return this.toBytes("compact");
 		}
 		toCompactHex() {
-			return P(this.toBytes("compact"));
+			return $r(this.toBytes("compact"));
 		}
 	}
 	let b = n.bits2int || function(e) {
 		if (e.length > 8192) throw Error("input is too large");
-		let t = B(e), n = e.length * 8 - c;
+		let t = xi(e), n = e.length * 8 - c;
 		return n > 0 ? t >> BigInt(n) : t;
 	}, x = n.bits2int_modN || function(e) {
 		return o.create(b(e));
-	}, S = vn(c);
+	}, S = ki(c);
 	function C(e) {
-		return gn("num < 2^" + c, e, Y, S), o.toBytes(e);
+		return Di("num < 2^" + c, e, J, S), o.toBytes(e);
 	}
 	function w(e, n) {
 		return z(e, void 0, "message"), n ? z(t(e), void 0, "prehashed message") : e;
 	}
 	function T(t, n, i) {
 		if (["recovered", "canonical"].some((e) => e in i)) throw Error("sign() legacy options not supported");
-		let { lowS: a, prehash: s, extraEntropy: c } = fr(i, m);
+		let { lowS: a, prehash: s, extraEntropy: c } = Ca(i, m);
 		t = w(t, s);
-		let l = x(t), u = X(o, n), d = [C(u), C(l)];
+		let l = x(t), u = Y(o, n), d = [C(u), C(l)];
 		if (c != null && c !== !1) {
 			let e = c === !0 ? r(p.secretKey) : c;
-			d.push(V("extraEntropy", e));
+			d.push(B("extraEntropy", e));
 		}
 		let f = I(...d), h = l;
 		function _(t) {
 			let n = b(t);
 			if (!o.isValidNot0(n)) return;
 			let r = o.inv(n), i = e.BASE.multiply(n).toAffine(), s = o.create(i.x);
-			if (s === Y) return;
+			if (s === J) return;
 			let c = o.create(r * o.create(h + s * u));
-			if (c === Y) return;
-			let l = (i.x === s ? 0 : 2) | Number(i.y & pr), d = c;
+			if (c === J) return;
+			let l = (i.x === s ? 0 : 2) | Number(i.y & wa), d = c;
 			return a && g(c) && (d = o.neg(c), l ^= 1), new y(s, d, l);
 		}
 		return {
@@ -3148,22 +4586,22 @@ function xr(e, t, n = {}) {
 		};
 	}
 	function E(e, n, r = {}) {
-		e = V("message", e);
+		e = B("message", e);
 		let { seed: a, k2sig: s } = T(e, n, r);
-		return yn(t.outputLen, o.BYTES, i)(a, s);
+		return Ai(t.outputLen, o.BYTES, i)(a, s);
 	}
 	function D(e) {
-		let t, n = typeof e == "string" || Pt(e), r = !n && typeof e == "object" && !!e && typeof e.r == "bigint" && typeof e.s == "bigint";
+		let t, n = typeof e == "string" || Wr(e), r = !n && typeof e == "object" && !!e && typeof e.r == "bigint" && typeof e.s == "bigint";
 		if (!n && !r) throw Error("invalid signature, expected Uint8Array, hex string or Signature instance");
 		if (r) t = new y(e.r, e.s);
 		else if (n) {
 			try {
-				t = y.fromBytes(V("sig", e), "der");
+				t = y.fromBytes(B("sig", e), "der");
 			} catch (e) {
-				if (!(e instanceof J.Err)) throw e;
+				if (!(e instanceof q.Err)) throw e;
 			}
 			if (!t) try {
-				t = y.fromBytes(V("sig", e), "compact");
+				t = y.fromBytes(B("sig", e), "compact");
 			} catch {
 				return !1;
 			}
@@ -3171,9 +4609,9 @@ function xr(e, t, n = {}) {
 		return t || !1;
 	}
 	function ee(t, n, r, i = {}) {
-		let { lowS: a, prehash: s, format: c } = fr(i, m);
-		if (r = V("publicKey", r), n = w(V("message", n), s), "strict" in i) throw Error("options.strict was renamed to lowS");
-		let l = c === void 0 ? D(t) : y.fromBytes(V("sig", t), c);
+		let { lowS: a, prehash: s, format: c } = Ca(i, m);
+		if (r = B("publicKey", r), n = w(B("message", n), s), "strict" in i) throw Error("options.strict was renamed to lowS");
+		let l = c === void 0 ? D(t) : y.fromBytes(B("sig", t), c);
 		if (l === !1) return !1;
 		try {
 			let t = e.fromBytes(r);
@@ -3185,7 +4623,7 @@ function xr(e, t, n = {}) {
 		}
 	}
 	function te(e, t, n = {}) {
-		let { prehash: r } = fr(n, m);
+		let { prehash: r } = Ca(n, m);
 		return t = w(t, r), y.fromBytes(e, "recovered").recoverPublicKey(t).toBytes();
 	}
 	return Object.freeze({
@@ -3202,7 +4640,7 @@ function xr(e, t, n = {}) {
 		hash: t
 	});
 }
-function Sr(e) {
+function Na(e) {
 	let t = {
 		a: e.a,
 		b: e.b,
@@ -3216,7 +4654,7 @@ function Sr(e) {
 		CURVE: t,
 		curveOpts: {
 			Fp: n,
-			Fn: Hn(t.n, {
+			Fn: $i(t.n, {
 				BITS: e.nBitLength,
 				allowedLengths: r,
 				modFromBytes: e.wrapPrivateKey
@@ -3230,8 +4668,8 @@ function Sr(e) {
 		}
 	};
 }
-function Cr(e) {
-	let { CURVE: t, curveOpts: n } = Sr(e), r = {
+function Pa(e) {
+	let { CURVE: t, curveOpts: n } = Na(e), r = {
 		hmac: e.hmac,
 		randomBytes: e.randomBytes,
 		lowS: e.lowS,
@@ -3245,21 +4683,21 @@ function Cr(e) {
 		ecdsaOpts: r
 	};
 }
-function wr(e, t) {
+function Fa(e, t) {
 	let n = t.Point;
 	return Object.assign({}, t, {
 		ProjectivePoint: n,
-		CURVE: Object.assign({}, e, Vn(n.Fn.ORDER, n.Fn.BITS))
+		CURVE: Object.assign({}, e, Qi(n.Fn.ORDER, n.Fn.BITS))
 	});
 }
-function Tr(e) {
-	let { CURVE: t, curveOpts: n, hash: r, ecdsaOpts: i } = Cr(e);
-	return wr(e, xr(_r(t, n), r, i));
+function Ia(e) {
+	let { CURVE: t, curveOpts: n, hash: r, ecdsaOpts: i } = Pa(e);
+	return Fa(e, Ma(Oa(t, n), r, i));
 }
 //#endregion
-//#region node_modules/@noble/curves/esm/_shortw_utils.js
-function Er(e, t) {
-	let n = (t) => Tr({
+//#region ../Studio Collab/node_modules/@noble/curves/esm/_shortw_utils.js
+function La(e, t) {
+	let n = (t) => Ia({
 		...e,
 		hash: t
 	});
@@ -3269,8 +4707,8 @@ function Er(e, t) {
 	};
 }
 //#endregion
-//#region node_modules/@noble/curves/esm/secp256k1.js
-var Dr = {
+//#region ../Studio Collab/node_modules/@noble/curves/esm/secp256k1.js
+var Ra = {
 	p: BigInt("0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"),
 	n: BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),
 	h: BigInt(1),
@@ -3278,98 +4716,98 @@ var Dr = {
 	b: BigInt(7),
 	Gx: BigInt("0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
 	Gy: BigInt("0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8")
-}, Or = {
+}, za = {
 	beta: BigInt("0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee"),
 	basises: [[BigInt("0x3086d221a7d46bcde86c90e49284eb15"), -BigInt("0xe4437ed6010e88286f547fa90abfe4c3")], [BigInt("0x114ca50f7a8e2f3f657c1108d9d44cfd8"), BigInt("0x3086d221a7d46bcde86c90e49284eb15")]]
-}, kr = /* @__PURE__ */ BigInt(0), Ar = /* @__PURE__ */ BigInt(1), jr = /* @__PURE__ */ BigInt(2);
-function Mr(e) {
-	let t = Dr.p, n = BigInt(3), r = BigInt(6), i = BigInt(11), a = BigInt(22), o = BigInt(23), s = BigInt(44), c = BigInt(88), l = e * e * e % t, u = l * l * e % t, d = K(K(K(u, n, t) * u % t, n, t) * u % t, jr, t) * l % t, f = K(d, i, t) * d % t, p = K(f, a, t) * f % t, m = K(p, s, t) * p % t, h = K(K(K(K(K(K(m, c, t) * m % t, s, t) * p % t, n, t) * u % t, o, t) * f % t, r, t) * l % t, jr, t);
-	if (!Nr.eql(Nr.sqr(h), e)) throw Error("Cannot find square root");
+}, Ba = /* @__PURE__ */ BigInt(0), Va = /* @__PURE__ */ BigInt(1), Ha = /* @__PURE__ */ BigInt(2);
+function Ua(e) {
+	let t = Ra.p, n = BigInt(3), r = BigInt(6), i = BigInt(11), a = BigInt(22), o = BigInt(23), s = BigInt(44), c = BigInt(88), l = e * e * e % t, u = l * l * e % t, d = G(G(G(u, n, t) * u % t, n, t) * u % t, Ha, t) * l % t, f = G(d, i, t) * d % t, p = G(f, a, t) * f % t, m = G(p, s, t) * p % t, h = G(G(G(G(G(G(m, c, t) * m % t, s, t) * p % t, n, t) * u % t, o, t) * f % t, r, t) * l % t, Ha, t);
+	if (!Wa.eql(Wa.sqr(h), e)) throw Error("Cannot find square root");
 	return h;
 }
-var Nr = Hn(Dr.p, { sqrt: Mr }), Pr = Er({
-	...Dr,
-	Fp: Nr,
+var Wa = $i(Ra.p, { sqrt: Ua }), Ga = La({
+	...Ra,
+	Fp: Wa,
 	lowS: !0,
-	endo: Or
-}, nn), Fr = {};
-function Ir(e, ...t) {
-	let n = Fr[e];
+	endo: za
+}, pi), Ka = {};
+function qa(e, ...t) {
+	let n = Ka[e];
 	if (n === void 0) {
-		let t = nn(Gt(e));
-		n = I(t, t), Fr[e] = n;
+		let t = pi(ni(e));
+		n = I(t, t), Ka[e] = n;
 	}
-	return nn(I(n, ...t));
+	return pi(I(n, ...t));
 }
-var Lr = (e) => e.toBytes(!0).slice(1), Rr = Pr.Point, zr = (e) => e % jr === kr;
-function Br(e) {
-	let { Fn: t, BASE: n } = Rr, r = X(t, e), i = n.multiply(r);
+var Ja = (e) => e.toBytes(!0).slice(1), Ya = Ga.Point, Xa = (e) => e % Ha === Ba;
+function Za(e) {
+	let { Fn: t, BASE: n } = Ya, r = Y(t, e), i = n.multiply(r);
 	return {
-		scalar: zr(i.y) ? r : t.neg(r),
-		bytes: Lr(i)
+		scalar: Xa(i.y) ? r : t.neg(r),
+		bytes: Ja(i)
 	};
 }
-function Vr(e) {
-	let t = Nr;
+function Qa(e) {
+	let t = Wa;
 	if (!t.isValidNot0(e)) throw Error("invalid x: Fail if x ≥ p");
 	let n = t.create(e * e), r = t.create(n * e + BigInt(7)), i = t.sqrt(r);
-	zr(i) || (i = t.neg(i));
-	let a = Rr.fromAffine({
+	Xa(i) || (i = t.neg(i));
+	let a = Ya.fromAffine({
 		x: e,
 		y: i
 	});
 	return a.assertValidity(), a;
 }
-var Hr = B;
-function Ur(...e) {
-	return Rr.Fn.create(Hr(Ir("BIP0340/challenge", ...e)));
+var $a = xi;
+function eo(...e) {
+	return Ya.Fn.create($a(qa("BIP0340/challenge", ...e)));
 }
-function Wr(e) {
-	return Br(e).bytes;
+function to(e) {
+	return Za(e).bytes;
 }
-function Gr(e, t, n = Yt(32)) {
-	let { Fn: r } = Rr, i = V("message", e), { bytes: a, scalar: o } = Br(t), s = V("auxRand", n, 32), { bytes: c, scalar: l } = Br(Ir("BIP0340/nonce", r.toBytes(o ^ Hr(Ir("BIP0340/aux", s))), a, i)), u = Ur(c, a, i), d = /* @__PURE__ */ new Uint8Array(64);
-	if (d.set(c, 0), d.set(r.toBytes(r.create(l + u * o)), 32), !Kr(d, i, a)) throw Error("sign: Invalid signature produced");
+function no(e, t, n = oi(32)) {
+	let { Fn: r } = Ya, i = B("message", e), { bytes: a, scalar: o } = Za(t), s = B("auxRand", n, 32), { bytes: c, scalar: l } = Za(qa("BIP0340/nonce", r.toBytes(o ^ $a(qa("BIP0340/aux", s))), a, i)), u = eo(c, a, i), d = /* @__PURE__ */ new Uint8Array(64);
+	if (d.set(c, 0), d.set(r.toBytes(r.create(l + u * o)), 32), !ro(d, i, a)) throw Error("sign: Invalid signature produced");
 	return d;
 }
-function Kr(e, t, n) {
-	let { Fn: r, BASE: i } = Rr, a = V("signature", e, 64), o = V("message", t), s = V("publicKey", n, 32);
+function ro(e, t, n) {
+	let { Fn: r, BASE: i } = Ya, a = B("signature", e, 64), o = B("message", t), s = B("publicKey", n, 32);
 	try {
-		let e = Vr(Hr(s)), t = Hr(a.subarray(0, 32));
-		if (!hn(t, Ar, Dr.p)) return !1;
-		let n = Hr(a.subarray(32, 64));
-		if (!hn(n, Ar, Dr.n)) return !1;
-		let c = Ur(r.toBytes(t), Lr(e), o), l = i.multiplyUnsafe(n).add(e.multiplyUnsafe(r.neg(c))), { x: u, y: d } = l.toAffine();
-		return !(l.is0() || !zr(d) || u !== t);
+		let e = Qa($a(s)), t = $a(a.subarray(0, 32));
+		if (!Ei(t, Va, Ra.p)) return !1;
+		let n = $a(a.subarray(32, 64));
+		if (!Ei(n, Va, Ra.n)) return !1;
+		let c = eo(r.toBytes(t), Ja(e), o), l = i.multiplyUnsafe(n).add(e.multiplyUnsafe(r.neg(c))), { x: u, y: d } = l.toAffine();
+		return !(l.is0() || !Xa(d) || u !== t);
 	} catch {
 		return !1;
 	}
 }
-var qr = /* @__PURE__ */ (() => {
-	let e = (e = Yt(48)) => Gn(e, Dr.n);
-	Pr.utils.randomSecretKey;
+var io = /* @__PURE__ */ (() => {
+	let e = (e = oi(48)) => na(e, Ra.n);
+	Ga.utils.randomSecretKey;
 	function t(t) {
 		let n = e(t);
 		return {
 			secretKey: n,
-			publicKey: Wr(n)
+			publicKey: to(n)
 		};
 	}
 	return {
 		keygen: t,
-		getPublicKey: Wr,
-		sign: Gr,
-		verify: Kr,
-		Point: Rr,
+		getPublicKey: to,
+		sign: no,
+		verify: ro,
+		Point: Ya,
 		utils: {
 			randomSecretKey: e,
 			randomPrivateKey: e,
-			taggedHash: Ir,
-			lift_x: Vr,
-			pointToBytes: Lr,
-			numberToBytesBE: fn,
-			bytesToNumberBE: B,
-			mod: G
+			taggedHash: qa,
+			lift_x: Qa,
+			pointToBytes: Ja,
+			numberToBytesBE: Ci,
+			bytesToNumberBE: xi,
+			mod: W
 		},
 		lengths: {
 			secretKey: 32,
@@ -3379,7 +4817,7 @@ var qr = /* @__PURE__ */ (() => {
 			seed: 48
 		}
 	};
-})(), Jr = nn, Yr = 2e4, Xr = class {
+})(), ao = pi, oo = 2e4, so = class {
 	servers;
 	openSocket;
 	handlers = null;
@@ -3400,7 +4838,7 @@ var qr = /* @__PURE__ */ (() => {
 	}
 	broadcast(e) {
 		let t = Date.now();
-		this.queue = [...this.queue.filter((e) => t - e.at < Yr), {
+		this.queue = [...this.queue.filter((e) => t - e.at < oo), {
 			text: e,
 			at: t
 		}];
@@ -3433,7 +4871,7 @@ var qr = /* @__PURE__ */ (() => {
 		t.addEventListener("open", () => {
 			e.open = !0, e.retryMs = 2e3, this.handlers?.opened(e.url, n);
 			let t = Date.now();
-			for (let e of this.queue) t - e.at < Yr && n(e.text);
+			for (let e of this.queue) t - e.at < oo && n(e.text);
 		}), t.addEventListener("message", (t) => {
 			typeof t.data == "string" && this.handlers?.message(e.url, t.data, n);
 		}), t.addEventListener("close", () => {
@@ -3443,13 +4881,13 @@ var qr = /* @__PURE__ */ (() => {
 	later(e) {
 		this.stopped || (e.timer = setTimeout(() => this.connect(e), e.retryMs), e.retryMs = Math.min(e.retryMs * 2, 6e4));
 	}
-}, Zr = 25331, Qr = [
+}, co = 25331, lo = [
 	"wss://relay.damus.io",
 	"wss://nos.lol",
 	"wss://relay.primal.net"
-], $r = (e) => [...e].map((e) => e.toString(16).padStart(2, "0")).join("");
-function ei(e) {
-	return $r(Jr(new TextEncoder().encode(JSON.stringify([
+], uo = (e) => [...e].map((e) => e.toString(16).padStart(2, "0")).join("");
+function fo(e) {
+	return uo(ao(new TextEncoder().encode(JSON.stringify([
 		0,
 		e.pubkey,
 		e.created_at,
@@ -3458,8 +4896,8 @@ function ei(e) {
 		e.content
 	]))));
 }
-function ti(e, t, n, r, i) {
-	let a = $r(qr.getPublicKey(e)), o = Math.floor(i / 1e3), s = ei({
+function po(e, t, n, r, i) {
+	let a = uo(io.getPublicKey(e)), o = Math.floor(i / 1e3), s = fo({
 		pubkey: a,
 		created_at: o,
 		kind: t,
@@ -3473,21 +4911,21 @@ function ti(e, t, n, r, i) {
 		kind: t,
 		tags: n,
 		content: r,
-		sig: $r(qr.sign(s, e))
+		sig: uo(io.sign(s, e))
 	};
 }
-function ni(e) {
+function mo(e) {
 	return typeof e == "object" && !!e && "pubkey" in e && "kind" in e && "tags" in e && "content" in e && typeof e.pubkey == "string" && typeof e.kind == "number" && Array.isArray(e.tags) && typeof e.content == "string";
 }
-var ri = class {
+var ho = class {
 	name = "nostr";
 	pool;
-	secretKey = qr.utils.randomPrivateKey();
-	pubkey = $r(qr.getPublicKey(this.secretKey));
+	secretKey = io.utils.randomPrivateKey();
+	pubkey = uo(io.getPublicKey(this.secretKey));
 	subId = `sc${Math.random().toString(36).slice(2, 10)}`;
 	topic = "";
 	constructor(e, t) {
-		this.pool = new Xr(e, t);
+		this.pool = new so(e, t);
 	}
 	request(e) {
 		let t = Math.floor(Date.now() / 1e3) - 60;
@@ -3495,7 +4933,7 @@ var ri = class {
 			"REQ",
 			this.subId,
 			{
-				kinds: [Zr],
+				kinds: [co],
 				"#t": [this.topic],
 				since: t
 			}
@@ -3513,7 +4951,7 @@ var ri = class {
 				}
 				if (!Array.isArray(r) || r[0] !== "EVENT" || r[1] !== this.subId) return;
 				let i = r[2];
-				ni(i) && i.kind === 25331 && i.pubkey !== this.pubkey && i.tags.some((e) => e[0] === "t" && e[1] === this.topic) && t(i.content);
+				mo(i) && i.kind === 25331 && i.pubkey !== this.pubkey && i.tags.some((e) => e[0] === "t" && e[1] === this.topic) && t(i.content);
 			}
 		});
 	}
@@ -3523,7 +4961,7 @@ var ri = class {
 		});
 	}
 	send(e) {
-		let t = ti(this.secretKey, Zr, [["t", this.topic]], e, Date.now());
+		let t = po(this.secretKey, co, [["t", this.topic]], e, Date.now());
 		this.pool.broadcast(JSON.stringify(["EVENT", t]));
 	}
 	phase() {
@@ -3532,20 +4970,20 @@ var ri = class {
 	stop() {
 		this.pool.stop();
 	}
-}, ii = ["wss://tracker.openwebtorrent.com", "wss://tracker.webtorrent.dev"], ai = 10, oi = 6e4, si = (e) => [...crypto.getRandomValues(new Uint8Array(e))].map((e) => "abcdefghijklmnopqrstuvwxyz0123456789"[e % 36]).join("");
-function ci(e) {
+}, go = ["wss://tracker.openwebtorrent.com", "wss://tracker.webtorrent.dev"], _o = 10, vo = 6e4, yo = (e) => [...crypto.getRandomValues(new Uint8Array(e))].map((e) => "abcdefghijklmnopqrstuvwxyz0123456789"[e % 36]).join("");
+function bo(e) {
 	let t = "";
 	for (let n = 0; n < 40; n += 2) t += String.fromCharCode(parseInt(e.slice(n, n + 2), 16));
 	return t;
 }
-var li = class {
+var xo = class {
 	name = "tracker";
 	pool;
-	peerId = si(20);
+	peerId = yo(20);
 	infoHash = "";
 	timer = null;
 	constructor(e, t) {
-		this.pool = new Xr(e, t);
+		this.pool = new so(e, t);
 	}
 	announce(e = {}) {
 		return JSON.stringify({
@@ -3554,12 +4992,12 @@ var li = class {
 			peer_id: this.peerId,
 			uploaded: 0,
 			downloaded: 0,
-			numwant: ai,
+			numwant: _o,
 			...e
 		});
 	}
 	start(e, t) {
-		this.infoHash = ci(e), this.pool.start({
+		this.infoHash = bo(e), this.pool.start({
 			opened: (e, t) => t(this.announce({
 				event: "started",
 				offers: []
@@ -3575,21 +5013,21 @@ var li = class {
 				let i = r.offer;
 				typeof i == "object" && i && "sdp" in i && typeof i.sdp == "string" && t(i.sdp);
 			}
-		}), this.timer = setInterval(() => this.pool.each((e) => e(this.announce({ offers: [] }))), oi);
+		}), this.timer = setInterval(() => this.pool.each((e) => e(this.announce({ offers: [] }))), vo);
 	}
 	retopic(e) {
-		this.infoHash = ci(e), this.pool.each((e) => e(this.announce({
+		this.infoHash = bo(e), this.pool.each((e) => e(this.announce({
 			event: "started",
 			offers: []
 		})));
 	}
 	send(e) {
-		let t = Array.from({ length: ai }, () => ({
+		let t = Array.from({ length: _o }, () => ({
 			offer: {
 				type: "offer",
 				sdp: e
 			},
-			offer_id: si(20)
+			offer_id: yo(20)
 		}));
 		this.pool.broadcast(this.announce({ offers: t }));
 	}
@@ -3599,27 +5037,39 @@ var li = class {
 	stop() {
 		this.timer && clearInterval(this.timer), this.pool.stop();
 	}
-}, ui = {
+}, So = {
 	stage: "",
 	collection: "",
-	hideOthersEditing: !1
-}, di = class {
+	hideOthersEditing: !1,
+	assignedToMe: !1
+}, Co = /* @__PURE__ */ new Set([
+	he,
+	ge,
+	_e
+]);
+function wo(e) {
+	let t = e.trim().split(/\s+/).filter(Boolean);
+	return t.length === 0 ? "?" : (t.length > 1 ? t[0][0] + t[t.length - 1][0] : t[0][0]).toUpperCase();
+}
+var To = class {
 	ports;
 	engine = null;
 	sync = null;
+	branches = null;
 	room = null;
 	view;
 	listeners = /* @__PURE__ */ new Set();
 	disposers = [];
 	running = Promise.resolve();
-	filter = ui;
+	filter = So;
 	filterTimer = null;
 	lastDevelopPhoto = null;
+	founding = !1;
 	constructor(e) {
 		this.ports = e, this.view = {
 			mainWindow: e.isMainWindow,
-			profile: me(e.settings),
-			room: ve(e.settings),
+			profile: xe(e.settings),
+			room: Te(e.settings),
 			roomId: "",
 			phase: "idle",
 			problem: "",
@@ -3627,20 +5077,43 @@ var li = class {
 			relayMode: null,
 			socketAccess: e.sockets ? "not-allowed" : "unavailable",
 			collections: [],
-			filter: ui,
-			realtime: Ce(e.settings),
+			filter: So,
+			realtime: Ne(e.settings),
 			directAvailable: !!e.createPeer,
 			here: e.whereabouts(),
+			memberId: "",
+			team: [],
+			branches: null,
+			branchNote: "",
+			prefs: this.readPrefs(),
+			noteDraft: null,
+			selectedNote: "",
 			revision: 0
 		};
 	}
+	readPrefs() {
+		let e = this.ports.settings;
+		return {
+			badgeStage: ke(e, he),
+			badgeAssignee: ke(e, ge),
+			notesOnPhoto: ke(e, _e)
+		};
+	}
+	namePersonFromProfile(e) {
+		let t = xe(this.ports.settings).name;
+		t && ke(this.ports.settings, "historyName") && (e ? this.ports.personName() !== t : !this.ports.personName()) && this.ports.setPersonName(t);
+	}
 	start() {
 		this.disposers.push(this.ports.settings.onChange((e) => {
-			e !== "autoStage" && (e === "realtime" ? (this.update({ realtime: Ce(this.ports.settings) }), this.restart()) : this.update({
-				profile: me(this.ports.settings),
-				room: ve(this.ports.settings)
-			}));
-		}), this.ports.onProjectChange(() => this.restart()), this.ports.onWhereaboutsChange(() => this.whereaboutsChanged()), this.ports.onEditStored((e) => void this.sync?.recordEdit(e))), this.restart();
+			if (e !== "autoStage" && e !== "trunks") {
+				if (Co.has(e)) return this.update({ prefs: this.readPrefs() });
+				if (e === "historyName") return this.namePersonFromProfile(!0);
+				e === "realtime" ? (this.update({ realtime: Ne(this.ports.settings) }), this.restart()) : this.update({
+					profile: xe(this.ports.settings),
+					room: Te(this.ports.settings)
+				});
+			}
+		}), this.ports.onProjectChange(() => this.restart()), this.ports.onWhereaboutsChange(() => this.whereaboutsChanged()), this.ports.onEditStored((e) => void this.sync?.recordEdit(e)), this.ports.onWindowClose?.(() => this.engine?.leaveNow()) ?? (() => {})), this.namePersonFromProfile(!1), this.restart();
 	}
 	async dispose() {
 		for (let e of this.disposers.splice(0)) e();
@@ -3657,12 +5130,22 @@ var li = class {
 		for (let e of this.listeners) e();
 	}
 	refresh = () => {
+		let e = this.engine, t = e?.view() ?? null;
 		this.update({
-			engine: this.engine?.view() ?? null,
-			collections: this.engine ? Be(this.engine.state) : []
+			engine: t,
+			collections: e ? Sn(e.state) : [],
+			memberId: e?.memberId ?? "",
+			team: e && t ? [{
+				id: e.memberId,
+				name: "You"
+			}, ...t.members.map((e) => ({
+				id: e.id,
+				name: e.name
+			}))] : [],
+			branches: this.branches?.view() ?? null
 		});
-		let e = this.filter.collection;
-		e && this.engine && We(this.engine.state, e) ? this.setFilter({
+		let n = this.filter.collection;
+		n && this.engine && En(this.engine.state, n) ? this.setFilter({
 			...this.filter,
 			collection: ""
 		}) : this.filterActive() && !this.filterTimer && (this.filterTimer = setTimeout(() => {
@@ -3672,7 +5155,7 @@ var li = class {
 	restart() {
 		return this.running = this.running.then(async () => {
 			await this.halt();
-			let e = ve(this.ports.settings);
+			let e = Te(this.ports.settings);
 			if (!e) return this.update({
 				room: null,
 				phase: "idle",
@@ -3696,8 +5179,8 @@ var li = class {
 		}), this.running;
 	}
 	async halt() {
-		let e = this.sync, t = this.engine;
-		this.sync = null, this.engine = null, this.room = null, e?.stop(), await t?.stop(), this.ports.setGridFilter(null);
+		let e = this.sync, t = this.engine, n = this.branches;
+		this.sync = null, this.engine = null, this.branches = null, this.room = null, n?.stop(), e?.stop(), await t?.stop(), this.ports.setGridFilter(null);
 	}
 	async transportFor(e, t, n) {
 		if (t.transport === "folder") {
@@ -3706,7 +5189,7 @@ var li = class {
 			let i = this.ports.folderPollMs;
 			return {
 				mode: null,
-				make: () => new ut({
+				make: () => new dr({
 					root: r,
 					roomId: e.roomId,
 					memberId: n,
@@ -3714,13 +5197,13 @@ var li = class {
 				})
 			};
 		}
-		let r = this.ports.sockets, i = r ? await r.status(_e(t.relayUrl)) : "unavailable";
+		let r = this.ports.sockets, i = r ? await r.status(we(t.relayUrl)) : "unavailable";
 		this.update({ socketAccess: i });
 		let a = i === "allowed" ? "socket" : "poll";
 		if (a === "poll" && !await this.ports.network.hasAccess(t.relayUrl)) throw Error("Allow the relay's address first: Safelight hasn't been allowed to reach it.");
 		return {
 			mode: a,
-			make: (r) => new vt({
+			make: (r) => new Tr({
 				baseUrl: t.relayUrl,
 				roomId: e.roomId,
 				token: e.relayToken,
@@ -3734,7 +5217,7 @@ var li = class {
 	}
 	async codeOf(e) {
 		if (!e.keychain) return e.code;
-		let t = await this.ports.secrets?.get(de), n = t ? c(t) : null;
+		let t = await this.ports.secrets?.get(ye), n = t ? c(t) : null;
 		if (!n) throw Error("The room code kept in this computer's keychain can't be read. Leave the room and join again with its code.");
 		return n;
 	}
@@ -3745,25 +5228,46 @@ var li = class {
 			problem: ""
 		});
 		try {
-			let t = await d(await this.codeOf(e)), n = be(this.ports.settings, t.roomId), r = await this.transportFor(t, e, n), i = {
+			await this.ports.keepOnThisComputer().catch((e) => {
+				let t = e instanceof Error ? e.message : String(e);
+				throw Error(`Safelight couldn't keep this project's catalogue on this computer, so the room didn't start: ${t}`);
+			});
+			let t = await d(await this.codeOf(e)), n = De(this.ports.settings, t.roomId), r = await this.transportFor(t, e, n), i = {
 				mode: r.mode,
 				make: this.withDirect(r.make, t, n)
-			}, a = null, o = new tt({
+			}, a = null, o = null, s = new Gn({
 				room: t,
 				memberId: n,
-				name: () => me(this.ports.settings).name || "Someone",
+				name: () => xe(this.ports.settings).name || "Someone",
 				transport: i.make,
 				store: this.ports.localStore,
 				appVersion: this.ports.appVersion,
 				onApplied: (e, t) => a?.applied(e, t),
-				onLoaded: () => a?.recordOfflineChanges()
-			});
-			a = new Re({
+				onLoaded: () => a?.recordOfflineChanges(),
+				onParcel: (e, t) => o?.onParcel(e, t)
+			}), c = new Ze({
 				catalog: this.ports.catalog,
-				engine: o,
-				stepLabel: () => `Studio Collab: ${this.lastAuthorName(o)}`,
-				autoStage: () => xe(this.ports.settings)
-			}), this.engine = o, this.sync = a, this.room = t, this.update({ roomId: t.roomId }), o.subscribe(this.refresh), a.subscribe(this.refresh), this.update({ relayMode: i.mode }), await o.start(), await a.begin(), this.whereaboutsChanged(), this.update({ phase: "running" }), this.refresh();
+				engine: s,
+				stepLabel: (e) => `Studio Collab: ${yt(e.map((e) => s.nameOf(e))) || "the team"}`,
+				undoLabel: (e) => e.length === 1 ? `${s.nameOf(e[0])}'s changes` : "changes from the team",
+				autoStage: () => Oe(this.ports.settings)
+			});
+			a = c;
+			let l = this.ports.git;
+			l && (o = new bn({
+				git: l,
+				engine: s,
+				trunk: {
+					get: () => Ae(this.ports.settings, t.roomId),
+					set: (e) => je(this.ports.settings, t.roomId, e)
+				},
+				pause: () => c.pause(),
+				resume: () => c.resume(),
+				onChange: this.refresh,
+				founding: this.founding
+			})), this.engine = s, this.sync = a, this.branches = o, this.room = t, this.update({ roomId: t.roomId }), s.subscribe(this.refresh), a.subscribe(this.refresh), this.update({ relayMode: i.mode }), await o?.prepare(), await s.start(), await o?.start(), await a.begin();
+			let u = s.caughtUp();
+			u && this.ports.notify?.(bt(u.authors.map((e) => s.nameOf(e)), u.photos)), this.whereaboutsChanged(), this.founding = !1, this.update({ phase: "running" }), this.refresh();
 		} catch (e) {
 			await this.halt(), this.update({
 				phase: "problem",
@@ -3774,28 +5278,25 @@ var li = class {
 	withDirect(e, t, n) {
 		let r = this.ports.createPeer;
 		if (!r) return e;
-		let i = Ce(this.ports.settings), a = [...this.ports.iceServers ?? Dt];
+		let i = Ne(this.ports.settings), a = [...this.ports.iceServers ?? Pr];
 		i.turn && a.push({
 			urls: i.turn.url,
 			username: i.turn.username,
 			credential: i.turn.credential
 		});
 		let o = (e) => this.ports.openSocket(e);
-		return (s) => new Nt({
+		return (s) => new Hr({
 			durable: e(s),
 			room: t,
 			memberId: n,
 			createPeer: r,
 			iceServers: a,
-			publicBuses: i.publicSignalling ? [new ri(Qr, o), new li(ii, o)] : [],
+			publicBuses: i.publicSignalling ? [new ho(lo, o), new xo(go, o)] : [],
 			mesh: this.ports.meshTiming
 		});
 	}
 	setRealtime(e) {
-		we(this.ports.settings, e);
-	}
-	lastAuthorName(e) {
-		return e.view().members.filter((e) => e.lastChangeAt !== null).sort((e, t) => (t.lastChangeAt ?? 0) - (e.lastChangeAt ?? 0))[0]?.name ?? "the team";
+		Pe(this.ports.settings, e);
 	}
 	whereaboutsChanged() {
 		let e = this.ports.whereabouts();
@@ -3804,18 +5305,24 @@ var li = class {
 		if (!t || !n) return;
 		let r = e.photoId ? n.keyFor(e.photoId) ?? "" : "";
 		t.setPresence({
-			role: me(this.ports.settings).role,
+			role: xe(this.ports.settings).role,
 			module: e.module,
 			photo: r,
 			editing: !!e.developPhotoId && e.developPhotoId === e.photoId
 		}), e.developPhotoId !== this.lastDevelopPhoto && (this.lastDevelopPhoto = e.developPhotoId, n.flushDeferred());
 	}
 	setProfile(e) {
-		he(this.ports.settings, e), this.update({ profile: me(this.ports.settings) }), this.whereaboutsChanged();
+		Se(this.ports.settings, e), this.update({ profile: xe(this.ports.settings) }), this.namePersonFromProfile(!0), this.whereaboutsChanged();
 	}
 	async createRoom(e) {
 		let t = s();
-		return await this.joinRoom(t, e), t;
+		this.founding = !0;
+		try {
+			await this.joinRoom(t, e);
+		} catch (e) {
+			throw this.founding = !1, e;
+		}
+		return t;
 	}
 	async joinRoom(e, t) {
 		let n = c(e);
@@ -3823,7 +5330,7 @@ var li = class {
 		let r = this.ports.projectKey();
 		if (!r) throw Error("Open the shoot's folder first: the room follows the project it was joined in.");
 		let i = this.ports.secrets, a = !!i && await i.available();
-		i && a && await i.set(de, n), ye(this.ports.settings, {
+		i && a && await i.set(ye, n), Ee(this.ports.settings, {
 			code: a ? "" : n,
 			keychain: a,
 			project: r,
@@ -3831,12 +5338,12 @@ var li = class {
 		}), await this.restart();
 	}
 	async leaveRoom() {
-		let e = this.room, t = ve(this.ports.settings);
-		ye(this.ports.settings, null), t?.keychain && await this.ports.secrets?.delete(de), await this.restart(), e && await this.ports.localStore.remove(e.roomId);
+		let e = this.room, t = Te(this.ports.settings);
+		Ee(this.ports.settings, null), t?.keychain && await this.ports.secrets?.delete(ye), await this.restart(), e && await this.ports.localStore.remove(e.roomId);
 	}
 	async useOpenProject() {
-		let e = ve(this.ports.settings), t = this.ports.projectKey();
-		e && t && (ye(this.ports.settings, {
+		let e = Te(this.ports.settings), t = this.ports.projectKey();
+		e && t && (Ee(this.ports.settings, {
 			...e,
 			project: t
 		}), await this.restart());
@@ -3845,13 +5352,13 @@ var li = class {
 		return this.ports.pickFolder(null);
 	}
 	autoStage() {
-		return xe(this.ports.settings);
+		return Oe(this.ports.settings);
 	}
 	setAutoStage(e) {
-		this.ports.settings.set(le, e), this.update({});
+		this.ports.settings.set(de, e), this.update({});
 	}
 	async copyCode() {
-		let e = ve(this.ports.settings);
+		let e = Te(this.ports.settings);
 		e && await this.ports.copyText(await this.codeOf(e));
 	}
 	async allowRelay(e) {
@@ -3862,7 +5369,7 @@ var li = class {
 		if (!t) return "unavailable";
 		let n;
 		try {
-			n = await t.requestAccess(_e(e));
+			n = await t.requestAccess(we(e));
 		} catch (e) {
 			return this.update({ problem: e instanceof Error ? e.message : String(e) }), "not-allowed";
 		}
@@ -3871,20 +5378,161 @@ var li = class {
 	photoInfo(e) {
 		let t = this.sync, n = this.engine;
 		if (!t || !n) return null;
-		let r = t.keyFor(e), i = n.view().members, a = i.filter((e) => e.fresh && r && e.photo === r), o = t.deferred.has(e), s = o ? t.editAuthor(e) : void 0;
+		let r = t.keyFor(e), i = n.view().members, a = i.filter((e) => e.fresh && r && e.photo === r), o = t.deferred.has(e), s = o ? t.editAuthor(e) : void 0, c = Dt(t.value(e, "assignee"));
 		return {
+			assignee: c,
+			assigneeName: c ? c === n.memberId ? "you" : n.nameOf(c) : "",
 			stage: t.stageOf(e),
 			editedBy: a.filter((e) => e.editing).map((e) => e.name),
 			viewedBy: a.filter((e) => !e.editing).map((e) => e.name),
 			waitingEdit: o,
 			waitingEditBy: i.find((e) => e.id === s)?.name ?? "Someone",
 			tooBig: t.oversized.has(e),
-			collections: Be(n.state).filter((n) => Ke(t, e, n.id)).map((e) => e.id)
+			collections: Sn(n.state).filter((n) => On(t, e, n.id)).map((e) => e.id)
 		};
 	}
-	photoNameFor(e) {
-		return e.replace(/^p:/, "").replace(/#copy:.*$/, "").split("/").pop() ?? "";
+	nameOf(e) {
+		let t = this.engine;
+		return t ? e === t.memberId ? "You" : t.nameOf(e) : "Someone";
 	}
+	photoNameFor(e) {
+		return ht(e);
+	}
+	assign(e, t, n) {
+		let r = this.sync;
+		r?.recordFor(e, (e, i) => Et(e, t, n, r.stageOf(i)));
+	}
+	stageBadge(e) {
+		return this.sync && this.view.phase === "running" ? this.sync.stageOf(e) : null;
+	}
+	assigneeBadge(e) {
+		let t = this.sync, n = this.engine;
+		if (!t || !n || this.view.phase !== "running") return "";
+		let r = Dt(t.value(e, "assignee"));
+		return r ? r === n.memberId ? "you" : n.nameOf(r) : "";
+	}
+	notesFor(e) {
+		let t = this.sync;
+		if (!t) return [];
+		let n = t.photoAuthors(e, "n/");
+		return Bt(t.photoFields(e, "n/"), (e) => n[e]);
+	}
+	startNote(e) {
+		this.update({
+			noteDraft: {
+				photoId: e,
+				x: -1,
+				y: -1
+			},
+			selectedNote: ""
+		});
+	}
+	placeNote(e, t) {
+		let n = this.view.noteDraft;
+		n && this.update({ noteDraft: {
+			...n,
+			x: e,
+			y: t
+		} });
+	}
+	cancelNote() {
+		this.view.noteDraft && this.update({ noteDraft: null });
+	}
+	postNote(e) {
+		let t = this.view.noteDraft, n = this.engine;
+		if (!t || t.x < 0 || !n || !e.trim()) return;
+		let r = "";
+		this.sync?.recordFor([t.photoId], (i) => {
+			let { id: a, change: o } = Vt(i, {
+				x: t.x,
+				y: t.y,
+				text: e
+			}, n.memberId, Date.now());
+			return r = a, [o];
+		}), this.update({
+			noteDraft: null,
+			selectedNote: r
+		});
+	}
+	selectNote(e) {
+		this.update({ selectedNote: this.view.selectedNote === e ? "" : e });
+	}
+	replyToNote(e, t, n) {
+		let r = this.engine;
+		r && n.trim() && this.sync?.recordFor([e], (e) => [Ht(e, t, n, r.memberId, Date.now())]);
+	}
+	resolveNote(e, t, n) {
+		this.sync?.recordFor([e], (e) => [Ut(e, t, n)]);
+	}
+	deleteNote(e, t) {
+		let n = this.notesFor(e).find((e) => e.id === t);
+		n && this.sync?.recordFor([e], (e) => Wt(e, n)), this.view.selectedNote === t && this.update({ selectedNote: "" });
+	}
+	activity(e) {
+		let t = this.engine;
+		if (!t) return [];
+		let n = new Map(Sn(t.state).map((e) => [e.id, e.name])), r = {
+			me: t.memberId,
+			nameOf: (e) => t.nameOf(e),
+			collectionName: (e) => n.get(e),
+			branchName: (e) => {
+				let n = t.state.value(e, "name");
+				return typeof n == "string" ? n : void 0;
+			}
+		}, i = [];
+		for (let n of ft(t.activity())) {
+			if (i.length >= e) break;
+			let t = xt(n, r);
+			t.what && i.push({
+				...t,
+				key: `${n.by}/${n.seq}`,
+				at: n.at
+			});
+		}
+		return i;
+	}
+	photoIdFor(e) {
+		return this.sync?.photoIdFor(e);
+	}
+	photoIdsFor(e) {
+		let t = this.sync;
+		return t ? e.flatMap((e) => t.photoIdFor(e) ?? []) : [];
+	}
+	openPhotos(e) {
+		let t = this.photoIdsFor(e);
+		t.length === 1 ? this.ports.openPhoto(t[0]) : t.length > 1 && this.ports.selectPhotos(t);
+	}
+	openPhoto(e) {
+		let t = this.sync?.photoIdFor(e);
+		t && this.ports.openPhoto(t);
+	}
+	async branch(e, t) {
+		let n = this.branches;
+		if (!n) return !1;
+		this.update({ branchNote: "" });
+		let r = !1;
+		try {
+			let i = await e(n);
+			t && this.update({ branchNote: t(i) }), r = !0;
+		} catch (e) {
+			this.update({ branchNote: Jt(e) });
+		}
+		return this.refresh(), r;
+	}
+	followCurrentBranch = () => this.branch((e) => e.followCurrent());
+	startHistory = () => this.branch((e) => e.startHistory());
+	shareBranch = (e) => this.branch((t) => t.share(e), ({ saved: t }) => t ? `Shared ${e}, with your unsaved changes to ${t} ${t === 1 ? "photo" : "photos"} saved first.` : `Shared ${e} as last saved.`);
+	updateBranch = (e, t) => this.branch((t) => t.update(e), (e) => e ? `Saved and shared your changes to ${e} ${e === 1 ? "photo" : "photos"} on ${t}.` : `${t} was already up to date.`);
+	unshareBranch = (e) => this.branch(async (t) => t.unshare(e));
+	fetchBranch = (e) => this.branch((t) => t.fetch(e));
+	tryBranch = (e) => this.branch((t) => t.tryBranch(e));
+	newBranch = (e) => this.branch((t) => t.newBranch(e.trim()));
+	saveBranch = (e) => this.branch((t) => t.save(e.trim()), () => "Saved to the branch.");
+	backToRoom = () => this.branch((e) => e.backToRoom());
+	mergeBranch = (e) => this.branch((t) => t.merge(e), (e) => {
+		let t = [e.kind === "up-to-date" ? "Nothing to merge: you have all of it." : `Merged: ${e.restored.length} ${e.restored.length === 1 ? "photo" : "photos"} changed.`];
+		return e.conflicts.length && t.push(`${e.conflicts.length} ${e.conflicts.length === 1 ? "setting" : "settings"} changed on both sides kept the newer change.`), e.notInCatalogue.length && t.push(`${e.notInCatalogue.length} ${e.notInCatalogue.length === 1 ? "photo isn't" : "photos aren't"} in this catalogue under the same id and stayed as they were.`), t.join(" ");
+	});
 	setStage(e, t) {
 		this.sync?.setStage(e, t);
 	}
@@ -3895,25 +5543,25 @@ var li = class {
 		return this.sync?.applyEdit(e) ?? Promise.resolve();
 	}
 	createCollection(e) {
-		return this.engine && e.trim() ? Ve(this.engine, e) : null;
+		return this.engine && e.trim() ? Cn(this.engine, e) : null;
 	}
 	renameCollection(e, t) {
-		this.engine && t.trim() && He(this.engine, e, t);
+		this.engine && t.trim() && wn(this.engine, e, t);
 	}
 	deleteCollection(e) {
-		this.engine && Ue(this.engine, e), this.filter.collection === e && this.setFilter({
+		this.engine && Tn(this.engine, e), this.filter.collection === e && this.setFilter({
 			...this.filter,
 			collection: ""
 		});
 	}
 	setInCollection(e, t, n) {
-		this.engine && this.sync && Ge(this.sync, this.engine, e, t, n);
+		this.engine && this.sync && Dn(this.sync, this.engine, e, t, n);
 	}
 	setFilter(e) {
 		this.filter = e, this.update({ filter: e }), this.applyFilter();
 	}
 	filterActive() {
-		return !!(this.filter.stage || this.filter.collection || this.filter.hideOthersEditing);
+		return !!(this.filter.stage || this.filter.collection || this.filter.hideOthersEditing || this.filter.assignedToMe);
 	}
 	applyFilter() {
 		let e = this.sync, t = this.engine;
@@ -3921,43 +5569,43 @@ var li = class {
 			this.ports.setGridFilter(null);
 			return;
 		}
-		let { stage: n, collection: r, hideOthersEditing: i } = this.filter, a = new Set(t.view().members.filter((e) => e.fresh && e.editing).map((e) => e.photo));
-		this.ports.setGridFilter((t) => !(n && e.stageOf(t) !== n || r && !Ke(e, t, r) || i && a.has(e.keyFor(t) ?? "")));
+		let { stage: n, collection: r, hideOthersEditing: i, assignedToMe: a } = this.filter, o = new Set(t.view().members.filter((e) => e.fresh && e.editing).map((e) => e.photo)), s = t.memberId;
+		this.ports.setGridFilter((t) => !(a && Dt(e.value(t, "assignee")) !== s || n && e.stageOf(t) !== n || r && !On(e, t, r) || i && o.has(e.keyFor(t) ?? "")));
 	}
-}, fi = "studio-collab", pi = "rooms";
-function mi(e) {
+}, Eo = "studio-collab", Do = "rooms";
+function Oo(e) {
 	return new Promise((t, n) => {
 		e.onsuccess = () => t(e.result), e.onerror = () => n(e.error);
 	});
 }
-function hi(e) {
+function ko(e) {
 	return typeof e == "object" && !!e && "state" in e && "cursor" in e && "outbox" in e && "seq" in e && "clock" in e && typeof e.cursor == "number" && Array.isArray(e.outbox) && typeof e.seq == "number" && typeof e.clock == "number";
 }
-function gi(e = indexedDB) {
+function Ao(e = indexedDB) {
 	let t = null, n = () => {
 		if (!t) {
-			let n = e.open(fi, 1);
-			n.onupgradeneeded = () => n.result.createObjectStore(pi), t = mi(n);
+			let n = e.open(Eo, 1);
+			n.onupgradeneeded = () => n.result.createObjectStore(Do), t = Oo(n);
 		}
 		return t;
-	}, r = async (e) => (await n()).transaction(pi, e).objectStore(pi);
+	}, r = async (e) => (await n()).transaction(Do, e).objectStore(Do);
 	return {
 		async load(e) {
-			let t = await mi((await r("readonly")).get(e));
-			return hi(t) ? t : null;
+			let t = await Oo((await r("readonly")).get(e));
+			return ko(t) ? t : null;
 		},
 		async save(e, t) {
-			await mi((await r("readwrite")).put(t, e));
+			await Oo((await r("readwrite")).put(t, e));
 		},
 		async remove(e) {
-			await mi((await r("readwrite")).delete(e));
+			await Oo((await r("readwrite")).delete(e));
 		}
 	};
 }
 //#endregion
 //#region src/transport/folder-like.ts
-var _i = (e) => e instanceof Error && (e.name === "NotFoundError" || /ENOENT|not found|no such file/i.test(e.message));
-function vi(e) {
+var jo = (e) => e instanceof Error && (e.name === "NotFoundError" || /ENOENT|not found|no such file/i.test(e.message));
+function Mo(e) {
 	return {
 		async list() {
 			let t = [];
@@ -3968,31 +5616,57 @@ function vi(e) {
 			return t;
 		},
 		async folder(t, n) {
-			return !n && !(await this.list()).some((e) => e.name === t && e.kind === "directory") ? null : vi(await e.getDirectoryHandle(t, { create: n }));
+			return !n && !(await this.list()).some((e) => e.name === t && e.kind === "directory") ? null : Mo(await e.getDirectoryHandle(t, { create: n }));
 		},
 		async readText(t) {
 			try {
 				return await (await (await e.getFileHandle(t)).getFile()).text();
 			} catch (e) {
-				if (_i(e)) return null;
+				if (jo(e)) return null;
 				throw e;
 			}
 		},
 		async writeText(t, n) {
 			let r = await (await e.getFileHandle(t, { create: !0 })).createWritable();
 			await r.write(n), await r.close();
+		},
+		async writeLines(t, n) {
+			let r = await (await e.getFileHandle(t, { create: !0 })).createWritable();
+			try {
+				for await (let e of n) await r.write(`${e}\n`);
+			} finally {
+				await r.close();
+			}
+		},
+		async size(t) {
+			try {
+				return (await (await e.getFileHandle(t)).getFile()).size;
+			} catch (e) {
+				if (jo(e)) return null;
+				throw e;
+			}
+		},
+		async remove(t) {
+			try {
+				await e.removeEntry(t);
+			} catch (e) {
+				if (!jo(e)) throw e;
+			}
 		}
 	};
 }
 //#endregion
 //#region src/realtime/rtc-adapter.ts
-function yi(e) {
+function No(e) {
 	return typeof e == "object" && !!e && "send" in e && "close" in e && "addEventListener" in e && "readyState" in e && typeof e.send == "function" && typeof e.addEventListener == "function";
 }
-function bi(e) {
+function Po(e) {
 	return {
 		get readyState() {
 			return e.readyState;
+		},
+		get bufferedAmount() {
+			return e.bufferedAmount;
 		},
 		send: (t) => e.send(t),
 		close: () => e.close(),
@@ -4000,7 +5674,7 @@ function bi(e) {
 		onMessage: (t) => e.addEventListener("message", (e) => t("data" in e ? e.data : void 0))
 	};
 }
-function xi(e) {
+function Fo(e) {
 	return {
 		get localDescription() {
 			return e.localDescription;
@@ -4011,7 +5685,7 @@ function xi(e) {
 		get connectionState() {
 			return e.connectionState;
 		},
-		createDataChannel: (t, n) => bi(e.createDataChannel(t, n)),
+		createDataChannel: (t, n) => Po(e.createDataChannel(t, n)),
 		createOffer: () => e.createOffer(),
 		createAnswer: () => e.createAnswer(),
 		setLocalDescription: (t) => e.setLocalDescription(t),
@@ -4020,18 +5694,18 @@ function xi(e) {
 		on: (t, n) => e.addEventListener(t, () => n()),
 		onChannel: (t) => e.addEventListener("datachannel", (e) => {
 			let n = "channel" in e ? e.channel : null;
-			yi(n) && t(bi(n));
+			No(n) && t(Po(n));
 		})
 	};
 }
 //#endregion
 //#region src/app/host-ports.ts
-var Si = "1.0.2", Ci = `${O}.filter`, wi = `${O}-room`, Ti = {
+var Io = "1.1.0", Lo = `${O}.filter`, Ro = `${O}-room`, zo = {
 	gone: "The room's folder isn't there: its drive or share may not be connected.",
 	unwritable: "Safelight can't write into the room's folder.",
 	unknown: "Safelight doesn't know the room's folder any more. Choose it again."
 };
-function Ei(e, t) {
+function Bo(e, t) {
 	let { useCatalogStore: n, useUIStore: r, useProjectStore: i } = e.stores, a = () => {
 		let e = r.getState(), t = n.getState(), i = e.activeModule === "develop" || e.detached.has("develop") ? t.activePhotoId : null, a = [...t.selectedIds];
 		return {
@@ -4059,7 +5733,12 @@ function Ei(e, t) {
 			removeKeyword: (e, t) => n.getState().removeKeyword(e, t),
 			getEditState: (t) => e.catalog.getEditState(t),
 			putEditState: (t) => e.catalog.putEditState(t),
-			editingPhotoId: () => a().developPhotoId
+			getLook: (t) => e.catalog.getLook(t),
+			editingPhotoId: () => a().developPhotoId,
+			editedAt: (t) => e.catalog.editedAt(t),
+			groupUndo: (t, n) => e.catalog.groupUndo(t, n),
+			bagDefault: (t) => e.params.get(t)?.default,
+			isComputed: (t) => e.params.get(t)?.computed === !0
 		},
 		whereabouts: a,
 		onWhereaboutsChange: (e) => {
@@ -4080,7 +5759,7 @@ function Ei(e, t) {
 			t.root !== n.root && e();
 		}),
 		pickFolder: async (t) => {
-			let n = await e.project.pickKeptDirectory(wi, t);
+			let n = await e.project.pickKeptDirectory(Ro, t);
 			return n ? {
 				token: n.token,
 				label: e.project.pathOf(n.folder) ?? n.folder.name
@@ -4088,7 +5767,7 @@ function Ei(e, t) {
 		},
 		openFolder: async (t) => {
 			let n = await e.project.openKeptDirectory(t);
-			return "folder" in n ? vi(n.folder) : Ti[n.problem];
+			return "folder" in n ? Mo(n.folder) : zo[n.problem];
 		},
 		network: {
 			requestAccess: (t) => e.network.requestAccess(t),
@@ -4106,8 +5785,8 @@ function Ei(e, t) {
 			delete: (t) => e.secrets.delete(t)
 		},
 		openSocket: (e) => new WebSocket(e),
-		createPeer: typeof RTCPeerConnection == "function" ? (e) => xi(new RTCPeerConnection(e)) : null,
-		localStore: gi(),
+		createPeer: typeof RTCPeerConnection == "function" ? (e) => Fo(new RTCPeerConnection(e)) : null,
+		localStore: Ao(),
 		onEditStored: (n) => {
 			t.add(n);
 			let r = e.events.onBroadcast((e) => {
@@ -4118,25 +5797,146 @@ function Ei(e, t) {
 			};
 		},
 		setGridFilter: (t) => e.registerGridFilter({
-			id: Ci,
+			id: Lo,
 			test: (e) => !t || t(e.id),
 			reads: []
 		}),
 		copyText: (e) => navigator.clipboard.writeText(e),
-		appVersion: Si,
-		isMainWindow: e.navigation.ownModule() === null
+		git: e.git ?? null,
+		selectPhotos: (e) => {
+			let t = n.getState();
+			t.selectAll(e), t.setActivePhoto(e[0] ?? null);
+		},
+		openPhoto: (e) => {
+			let t = n.getState();
+			t.select(e), t.setActivePhoto(e);
+		},
+		keepOnThisComputer: () => e.project.keepOnThisComputer(),
+		personName: () => e.stores.useSettings.getState().personName,
+		setPersonName: (t) => e.appSettings.update({ personName: t }),
+		notify: (t) => void e.ui.notify({
+			message: t,
+			tone: "info",
+			project: !0
+		}),
+		appVersion: Io,
+		isMainWindow: e.navigation.ownModule() === null,
+		onWindowClose: (e) => (window.addEventListener("beforeunload", e), () => window.removeEventListener("beforeunload", e))
 	};
 }
 //#endregion
 //#region src/rt.ts
-var Z, Q, $;
-function Di(e, t, n) {
-	Z = e, Q = t, $ = n;
+var X, Z, Q, $;
+function Vo(e, t, n, r) {
+	X = e, Z = t, Q = n, $ = r;
+}
+//#endregion
+//#region src/ui/format.ts
+var Ho = {
+	shooter: "Shooter",
+	culler: "Culler",
+	editor: "Editor",
+	exporter: "Exporter"
+}, Uo = {
+	shot: "Shot",
+	culled: "Culled",
+	edited: "Edited",
+	exported: "Exported"
+}, Wo = {
+	shot: "Sh",
+	culled: "Cu",
+	edited: "Ed",
+	exported: "Ex"
+}, Go = {
+	culling: "culling",
+	editing: "editing",
+	export: "export"
+};
+function Ko(e, t) {
+	if (e === null) return "not yet";
+	let n = Math.max(0, Math.round((t - e) / 1e3));
+	if (n < 5) return "just now";
+	if (n < 90) return `${n} s ago`;
+	let r = Math.floor(n / 60);
+	return r < 90 ? `${r} min ago` : `${Math.floor(r / 60)} h ago`;
+}
+function qo(e) {
+	let t = Math.round(e / 6e4);
+	return t < 90 ? `${t} min` : `${Math.round(t / 60)} h`;
+}
+function Jo(e) {
+	if (e.link === "direct") return e.rttMs === null ? "direct" : `direct, ${e.rttMs} ms`;
+	let t = e.link === "relay" ? "relay" : "via folder, slower";
+	return e.connecting ? `${t} (connecting directly…)` : t;
+}
+function Yo(e) {
+	if (e.link === "direct") return `Connected directly to ${e.name}: changes arrive at once.`;
+	let t = e.link === "relay" ? "the relay" : "the shared folder";
+	return e.connecting ? `Trying to connect directly to ${e.name}. Until then, changes go through ${t}, which is slower.` : e.directFailed ? `Couldn't connect directly to ${e.name}: a firewall or the network between you may block it. Changes go through ${t}, which is slower, and it keeps trying. A TURN server in the settings can get through such networks.` : `Not connected directly to ${e.name}: changes go through ${t}, which is slower.`;
+}
+function Xo(e) {
+	let t = e.branch ?? "an older snapshot", n = `Back to the room switches to ${e.trunk}, and the room's changes are written over what this shows.`;
+	return e.pausedBy === "elsewhere" ? {
+		text: `Another program moved this shoot to ${t}: changes here and the room's wait until you go back.`,
+		title: `This window didn't switch it: another program moved its project history. ${n}`
+	} : e.pausedBy === "launch" ? {
+		text: `On ${t}, not the room's branch: changes here and the room's wait until you go back.`,
+		title: `The shoot opened on ${t}. ${n}`
+	} : {
+		text: `On ${t}: your changes stay on it, and the room's wait until you go back.`,
+		title: n
+	};
+}
+function Zo(e, t, n) {
+	let r = e.replies.at(-1), i = e.replies.length, a = r ? `${i > 1 ? `${i} replies · ` : ""}${t(r.by)}: ${r.text}` : "", o = e.done ? e.resolvedBy ? `${t(e.resolvedBy)} resolved it` : "Resolved" : "";
+	return {
+		detail: [
+			`${t(e.by)}, ${Ko(e.at, n)}`,
+			a,
+			o
+		].filter(Boolean).join(" · "),
+		title: [
+			e.text,
+			...e.replies.map((e) => `${t(e.by)}: ${e.text}`),
+			o
+		].filter(Boolean).join("\n")
+	};
+}
+function Qo(e, t, n) {
+	return t ? "editing" : e === "library" ? n === "culler" || n === "" ? "culling" : "browsing" : e === "develop" ? "looking at" : e ? `in ${e}` : "here";
+}
+//#endregion
+//#region src/ui/Badges.tsx
+function $o(e, t) {
+	return X.useSyncExternalStore(Q.subscribe, () => t(e));
+}
+function es(e) {
+	let t = Q.getView().prefs.badgeStage ? Q.stageBadge(e) : null;
+	return t && t !== "shot" ? t : "";
+}
+function ts(e) {
+	return Q.getView().prefs.badgeAssignee ? Q.assigneeBadge(e) : "";
+}
+function ns({ photo: e }) {
+	let t = $o(e.id, es), { ThumbnailBadge: n } = $.components;
+	return t ? /* @__PURE__ */ X.createElement(n, {
+		title: `Stage: ${Uo[t]}`,
+		short: Wo[t]
+	}, Uo[t]) : null;
+}
+function rs({ photo: e }) {
+	let t = $o(e.id, ts), n = X.useSyncExternalStore(Q.subscribe, () => t === "you" ? Q.getView().profile.name : ""), { ThumbnailBadge: r } = $.components;
+	if (!t) return null;
+	let i = wo(t === "you" ? n || "You" : t);
+	return /* @__PURE__ */ X.createElement(r, {
+		title: `Assigned to ${t}`,
+		short: i.length > 1 ? i[0] : void 0
+	}, i);
 }
 //#endregion
 //#region src/ui/Setup.tsx
-function Oi() {
-	let { Button: e, Field: t, SegmentedControl: n, Stack: r, Text: i, TextInput: a } = Q, [o, s] = Z.useState("create"), [c, l] = Z.useState("folder"), [u, d] = Z.useState(""), [f, p] = Z.useState(null), [m, h] = Z.useState(""), [g, _] = Z.useState(!1), [v, y] = Z.useState(!1), [b, x] = Z.useState(""), S = ge(m), C = c === "folder" ? f && {
+function is() {
+	let { Button: e, Field: t, SegmentedControl: n, Stack: r, Text: i, TextInput: a } = Z, [o, s] = X.useState("create"), [c, l] = X.useState("folder"), [u, d] = X.useState(""), [f, p] = X.useState(null), [m, h] = X.useState(""), [g, _] = X.useState(!1), [v, y] = X.useState(!1), [b, x] = X.useState(""), S = Ce(m), C = c === "folder" ? f && {
 		transport: "folder",
 		folderToken: f.token,
 		folderLabel: f.label
@@ -4153,9 +5953,9 @@ function Oi() {
 			y(!1);
 		}
 	}, T = () => w(async () => {
-		C && (o === "create" ? await $.createRoom(C) : await $.joinRoom(u, C));
+		C && (o === "create" ? await Q.createRoom(C) : await Q.joinRoom(u, C));
 	});
-	return /* @__PURE__ */ Z.createElement(r, { gap: 10 }, /* @__PURE__ */ Z.createElement(n, {
+	return /* @__PURE__ */ X.createElement(r, { gap: 10 }, /* @__PURE__ */ X.createElement(n, {
 		value: o,
 		onChange: (e) => s(e === "join" ? "join" : "create"),
 		options: [{
@@ -4165,13 +5965,13 @@ function Oi() {
 			value: "join",
 			label: "Join a room"
 		}]
-	}), o === "join" && /* @__PURE__ */ Z.createElement(t, { label: "Room code" }, /* @__PURE__ */ Z.createElement(a, {
+	}), o === "join" && /* @__PURE__ */ X.createElement(t, { label: "Room code" }, /* @__PURE__ */ X.createElement(a, {
 		value: u,
 		onChange: d,
 		placeholder: "slc1-…",
 		"aria-label": "Room code",
 		title: "Ask whoever made the room for its code."
-	})), /* @__PURE__ */ Z.createElement(t, { label: "Shared through" }, /* @__PURE__ */ Z.createElement(n, {
+	})), /* @__PURE__ */ X.createElement(t, { label: "Shared through" }, /* @__PURE__ */ X.createElement(n, {
 		value: c,
 		onChange: (e) => l(e === "relay" ? "relay" : "folder"),
 		options: [{
@@ -4181,11 +5981,11 @@ function Oi() {
 			value: "relay",
 			label: "Relay"
 		}]
-	})), c === "folder" ? /* @__PURE__ */ Z.createElement(t, { label: "Folder" }, /* @__PURE__ */ Z.createElement(e, {
+	})), c === "folder" ? /* @__PURE__ */ X.createElement(t, { label: "Folder" }, /* @__PURE__ */ X.createElement(e, {
 		full: !0,
 		title: "A folder Google Drive, OneDrive, Dropbox, Syncthing or your NAS keeps the same on every computer. Everyone picks their own copy of it. It keeps the room's record; teammates also connect directly, so changes usually arrive at once.",
-		onClick: () => void w(async () => p(await $.pickFolder() ?? f))
-	}, f ? f.label : "Choose folder…")) : /* @__PURE__ */ Z.createElement(t, { label: "Relay address" }, /* @__PURE__ */ Z.createElement(r, { gap: 6 }, /* @__PURE__ */ Z.createElement(a, {
+		onClick: () => void w(async () => p(await Q.pickFolder() ?? f))
+	}, f ? f.label : "Choose folder…")) : /* @__PURE__ */ X.createElement(t, { label: "Relay address" }, /* @__PURE__ */ X.createElement(r, { gap: 6 }, /* @__PURE__ */ X.createElement(a, {
 		value: m,
 		onChange: (e) => {
 			h(e), _(!1);
@@ -4193,86 +5993,416 @@ function Oi() {
 		placeholder: "https://relay.your-studio.com",
 		"aria-label": "Relay address",
 		title: "The relay your studio runs (see the extension's README). Changes arrive within a second or two."
-	}), /* @__PURE__ */ Z.createElement(e, {
+	}), /* @__PURE__ */ X.createElement(e, {
 		disabled: !S || v,
 		onClick: () => void w(async () => {
-			S && _(await $.allowRelay(S));
+			S && _(await Q.allowRelay(S));
 		})
-	}, g ? "Address allowed" : "Allow address"), m && !S && /* @__PURE__ */ Z.createElement(i, {
+	}, g ? "Address allowed" : "Allow address"), m && !S && /* @__PURE__ */ X.createElement(i, {
 		size: "xs",
 		tone: "danger"
-	}, "The address must start with https://"))), /* @__PURE__ */ Z.createElement(e, {
+	}, "The address must start with https://"))), /* @__PURE__ */ X.createElement(e, {
 		variant: "primary",
 		full: !0,
 		disabled: !C || v || o === "join" && !u.trim(),
+		title: "Everyone may open the same shoot folder. Each computer keeps its own catalogue and project history for it, so only the photos are shared and the room carries the team's changes. Safelight copies what the project's catalogue holds to this computer first.",
 		onClick: () => void T()
-	}, o === "create" ? "Create room" : "Join room"), b && /* @__PURE__ */ Z.createElement(i, { tone: "danger" }, b));
+	}, o === "create" ? "Create room" : "Join room"), b && /* @__PURE__ */ X.createElement(i, { tone: "danger" }, b));
 }
 //#endregion
-//#region src/ui/format.ts
-var ki = {
-	shooter: "Shooter",
-	culler: "Culler",
-	editor: "Editor",
-	exporter: "Exporter"
-}, Ai = {
-	shot: "Shot",
-	culled: "Culled",
-	edited: "Edited",
-	exported: "Exported"
+//#region src/ui/Activity.tsx
+var as = 12;
+function os({ label: e, detail: t }) {
+	let { Text: n } = Z;
+	return /* @__PURE__ */ X.createElement("li", {
+		title: e,
+		style: {
+			listStyle: "none",
+			display: "flex",
+			alignItems: "center",
+			gap: 8,
+			padding: "4px 8px",
+			minWidth: 0
+		}
+	}, /* @__PURE__ */ X.createElement("span", { style: {
+		flex: 1,
+		minWidth: 0,
+		display: "flex"
+	} }, /* @__PURE__ */ X.createElement(n, {
+		size: "xs",
+		tone: "secondary",
+		truncate: !0
+	}, e)), /* @__PURE__ */ X.createElement(n, {
+		size: "xs",
+		tone: "muted"
+	}, t));
+}
+function ss({ now: e }) {
+	let { Button: t, List: n, ListRow: r, Section: i, Stack: a, Text: o } = Z, [s, c] = X.useState(as), l = Q.activity(s + 1);
+	return /* @__PURE__ */ X.createElement(i, { title: "Activity" }, l.length === 0 ? /* @__PURE__ */ X.createElement(o, {
+		size: "xs",
+		tone: "muted"
+	}, "No changes yet.") : /* @__PURE__ */ X.createElement(a, { gap: 4 }, /* @__PURE__ */ X.createElement(n, { ariaLabel: "Activity" }, l.slice(0, s).map((t) => {
+		let n = `${t.where ? `${t.where}: ` : ""}${t.who} ${t.what}`, i = Q.photoIdsFor(t.photos).length;
+		return i === 0 ? /* @__PURE__ */ X.createElement(os, {
+			key: t.key,
+			label: n,
+			detail: Ko(t.at, e)
+		}) : /* @__PURE__ */ X.createElement(r, {
+			key: t.key,
+			label: n,
+			detail: Ko(t.at, e),
+			title: `${n}. ${i === 1 ? "Click to open the photo." : "Click to select them."}`,
+			onClick: () => Q.openPhotos(t.photos)
+		});
+	})), l.length > s && /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		variant: "ghost",
+		onClick: () => c(s + 24)
+	}, "Show more")));
+}
+//#endregion
+//#region src/ui/Branches.tsx
+function cs(e) {
+	let t = e.mine ? "yours" : e.ownerName;
+	return e.state === "asking" ? `${t}, asking…` : e.state === "receiving" ? `${t}, receiving…` : e.state === "failed" ? `${t}, couldn't get it` : e.merged ? `${t}, merged` : t;
+}
+function ls({ view: e }) {
+	let { Button: t, List: n, ListRow: r, Row: i, Section: a, Select: o, Stack: s, Text: c, TextInput: l } = Z, [u, d] = X.useState(""), [f, p] = X.useState(""), m = e.branches;
+	if (!m?.available) return null;
+	let h = m.shared.some((e) => e.state === "asking" || e.state === "receiving"), g = !!m.working || h, _ = Xt(m.readOnly), v = g || !!_, y = (e) => _ || e, b = m.local.filter((e) => !e.shared && e.name !== m.trunk).map((e) => e.name), x = b.includes(u) ? u : b[0] ?? "", S = m.paused ? Xo(m) : null;
+	return /* @__PURE__ */ X.createElement(a, { title: "Branches" }, /* @__PURE__ */ X.createElement(s, { gap: 6 }, m.initialized ? /* @__PURE__ */ X.createElement(X.Fragment, null, m.trunkMissing ? /* @__PURE__ */ X.createElement(i, { gap: 6 }, /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "warning"
+	}, "The room's branch, ", m.trunk, ", isn't in this history any more."), m.branch && /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		disabled: g,
+		title: `Let the room follow ${m.branch}; the room's changes are written over what it shows`,
+		onClick: () => void Q.followCurrentBranch()
+	}, "Follow ", m.branch)) : S ? /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "secondary",
+		title: S.title
+	}, S.text) : /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "secondary"
+	}, "On ", m.branch ?? m.trunk, ", the branch the room follows."), m.paused && !m.trunkMissing && /* @__PURE__ */ X.createElement(i, { gap: 6 }, /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		disabled: v,
+		title: y("Commit the look on this branch"),
+		onClick: () => void Q.saveBranch("")
+	}, "Save"), /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		variant: "primary",
+		disabled: v || !m.trunk,
+		title: y(`Switch back to ${m.trunk}; the room's changes are written over what this branch shows`),
+		onClick: () => void Q.backToRoom()
+	}, "Back to the room")), m.shared.length > 0 && /* @__PURE__ */ X.createElement(n, { ariaLabel: "Shared branches" }, m.shared.map((e) => /* @__PURE__ */ X.createElement(r, {
+		key: e.id,
+		label: e.name,
+		detail: e.unsaved > 0 ? `${cs(e)}, unsaved changes` : cs(e),
+		title: e.problem || (e.mine ? "A branch you share" : `Shared by ${e.ownerName}`),
+		actions: e.mine ? e.unsaved > 0 ? [{
+			label: `Update ${e.name}`,
+			icon: "Update",
+			title: y(`${e.unsaved} ${e.unsaved === 1 ? "photo has" : "photos have"} changes teammates don't have yet: save them to the branch and share them`),
+			disabled: v,
+			onClick: () => void Q.updateBranch(e.id, e.name)
+		}] : [] : [{
+			label: `Try ${e.name}`,
+			icon: "Try",
+			title: y("Open it on a branch of your own; sync with the room pauses until you go back"),
+			disabled: v,
+			onClick: () => void Q.tryBranch(e.id)
+		}, ...e.merged ? [] : [{
+			label: `Merge ${e.name}`,
+			icon: "Merge",
+			title: y(`Merge it into ${m.branch ?? "the branch you're on"}`),
+			disabled: v,
+			onClick: () => void Z.confirmDialog({
+				title: "Merge branch",
+				message: `Merge ${e.name} from ${e.ownerName} into ${m.branch ?? "the branch you're on"}?${m.paused ? "" : " What it changes reaches the room as your changes."}`,
+				confirmLabel: "Merge"
+			}).then((t) => t ? Q.mergeBranch(e.id) : void 0)
+		}]],
+		onRemove: e.mine ? () => void Q.unshareBranch(e.id) : void 0,
+		removeLabel: `Stop sharing ${e.name}`
+	}))), b.length > 0 && /* @__PURE__ */ X.createElement(i, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: {
+		flex: 1,
+		minWidth: 0
+	} }, /* @__PURE__ */ X.createElement(o, {
+		value: x,
+		onChange: d,
+		options: b.map((e) => ({
+			value: e,
+			label: e
+		})),
+		ariaLabel: "Branch to share"
+	})), /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		disabled: g || !x,
+		title: "Let the room fetch, try and merge this branch; changes not yet saved on it are saved first",
+		onClick: () => void Q.shareBranch(x)
+	}, "Share")), /* @__PURE__ */ X.createElement(i, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: {
+		flex: 1,
+		minWidth: 0
+	} }, /* @__PURE__ */ X.createElement(l, {
+		value: f,
+		onChange: p,
+		placeholder: "New branch",
+		"aria-label": "New branch name"
+	})), /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		disabled: v || !f.trim(),
+		title: y("Start a branch from here, to work on a look apart from the room"),
+		onClick: () => void Q.newBranch(f).then((e) => e && p(""))
+	}, "Start"))) : /* @__PURE__ */ X.createElement(t, {
+		size: "sm",
+		disabled: v,
+		title: y("Keep a history of this project's edits, which branches are made from and shared"),
+		onClick: () => void Q.startHistory()
+	}, "Start project history"), m.working && /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "secondary"
+	}, m.working, "…"), (e.branchNote || m.problem) && /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "secondary",
+		selectable: !0
+	}, e.branchNote || m.problem)));
+}
+//#endregion
+//#region src/ui/Notes.tsx
+function us({ notes: e, toScreen: t }) {
+	let { HandleDot: n } = $.develop, { tokens: r } = Z, i = Q.getView(), a = i.noteDraft;
+	return /* @__PURE__ */ X.createElement("svg", {
+		width: "100%",
+		height: "100%",
+		style: {
+			position: "absolute",
+			inset: 0,
+			overflow: "visible",
+			pointerEvents: "none"
+		}
+	}, e.map((e, a) => {
+		let o = e.id === i.selectedNote;
+		if (e.done && !o) return null;
+		let s = t(e.x, e.y);
+		return /* @__PURE__ */ X.createElement("g", {
+			key: e.id,
+			"data-note-pin": e.id
+		}, /* @__PURE__ */ X.createElement(n, {
+			at: s,
+			selected: o
+		}), /* @__PURE__ */ X.createElement("text", {
+			x: s.x + 9,
+			y: s.y - 7,
+			fill: r.white,
+			stroke: r.surface0,
+			strokeWidth: 3,
+			paintOrder: "stroke",
+			style: { font: `${r.textXs} ${r.fontMono}` }
+		}, a + 1));
+	}), a && a.x >= 0 && /* @__PURE__ */ X.createElement(n, {
+		at: t(a.x, a.y),
+		hot: !0
+	}));
+}
+function ds() {
+	let e = X.useSyncExternalStore(Q.subscribe, Q.getView), t = e.phase === "running" ? e.here.developPhotoId : null;
+	return {
+		photoId: t,
+		notes: t ? Q.notesFor(t) : [],
+		view: e
+	};
+}
+function fs() {
+	let e = $.develop.useDevelopOverlay(), t = $.develop.useCanvasToolHeld(), { photoId: n, notes: r, view: i } = ds();
+	return t || !n || !i.prefs.notesOnPhoto || !e.toScreen ? null : /* @__PURE__ */ X.createElement("div", { style: {
+		position: "absolute",
+		inset: 0,
+		overflow: "hidden",
+		pointerEvents: "none"
+	} }, /* @__PURE__ */ X.createElement(us, {
+		notes: r,
+		toScreen: e.toScreen
+	}));
+}
+function ps() {
+	let e = $.develop.useDevelopOverlay(), { photoId: t, notes: n } = ds(), r = X.useRef(null), { toScreen: i, toImage: a } = e;
+	return !t || !i || !a ? null : /* @__PURE__ */ X.createElement("div", {
+		ref: r,
+		style: {
+			position: "absolute",
+			inset: 0,
+			overflow: "hidden"
+		}
+	}, /* @__PURE__ */ X.createElement("div", {
+		"data-note-surface": "",
+		title: "Click where the note belongs",
+		style: {
+			position: "absolute",
+			inset: 0,
+			cursor: $.cursors.resolve("crosshair"),
+			touchAction: "none"
+		},
+		onPointerDown: (e) => {
+			if (e.button !== 0 || !r.current) return;
+			let t = $.develop.framePoint(r.current, e.clientX, e.clientY), n = a(t.x, t.y);
+			n.x < 0 || n.x > 1 || n.y < 0 || n.y > 1 || (e.preventDefault(), e.stopPropagation(), Q.placeNote(n.x, n.y), $.develop.setCanvasTool(null));
+		}
+	}), /* @__PURE__ */ X.createElement(us, {
+		notes: n,
+		toScreen: i
+	}));
+}
+var ms = {
+	overlay: ps,
+	zoomable: !0,
+	onEscape: () => Q.cancelNote()
 };
-function ji(e, t) {
-	if (e === null) return "not yet";
-	let n = Math.max(0, Math.round((t - e) / 1e3));
-	if (n < 5) return "just now";
-	if (n < 90) return `${n} s ago`;
-	let r = Math.round(n / 60);
-	return r < 90 ? `${r} min ago` : `${Math.round(r / 60)} h ago`;
+function hs({ note: e, n: t, photoId: n }) {
+	let { Button: r, Row: i, Stack: a, Text: o, TextInput: s, tokens: c } = Z, [l, u] = X.useState(""), d = () => {
+		Q.replyToNote(n, e.id, l), u("");
+	};
+	return /* @__PURE__ */ X.createElement("div", { style: {
+		padding: "2px 0 2px 8px",
+		borderLeft: `2px solid ${c.accent}`
+	} }, /* @__PURE__ */ X.createElement(a, { gap: 4 }, /* @__PURE__ */ X.createElement(o, { selectable: !0 }, e.text), e.replies.map((e) => /* @__PURE__ */ X.createElement(o, {
+		key: e.id,
+		size: "xs",
+		tone: "secondary",
+		selectable: !0
+	}, Q.nameOf(e.by), ": ", e.text)), /* @__PURE__ */ X.createElement(i, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: {
+		flex: 1,
+		minWidth: 0
+	} }, /* @__PURE__ */ X.createElement(s, {
+		value: l,
+		onChange: u,
+		onKeyDown: (e) => {
+			e.key === "Enter" && d();
+		},
+		placeholder: "Reply",
+		"aria-label": `Reply to note ${t}`
+	})), /* @__PURE__ */ X.createElement(r, {
+		size: "sm",
+		disabled: !l.trim(),
+		onClick: d
+	}, "Reply"))));
 }
-function Mi(e) {
-	let t = Math.round(e / 6e4);
-	return t < 90 ? `${t} min` : `${Math.round(t / 60)} h`;
-}
-function Ni(e) {
-	if (e.link === "direct") return e.rttMs === null ? "direct" : `direct, ${e.rttMs} ms`;
-	let t = e.link === "relay" ? "relay" : "via folder, slower";
-	return e.connecting ? `${t} (connecting directly…)` : t;
-}
-function Pi(e, t, n) {
-	return t ? "editing" : e === "library" ? n === "culler" || n === "" ? "culling" : "browsing" : e === "develop" ? "looking at" : e ? `in ${e}` : "here";
+function gs({ view: e, now: t }) {
+	let { Button: n, List: r, ListRow: i, Row: a, Section: o, Stack: s, Text: c, TextInput: l } = Z, u = $.develop.useCanvasToolHeld(), [d, f] = X.useState(""), p = e.here.photoId;
+	if (!p) return null;
+	let m = Q.notesFor(p), h = m.findIndex((t) => t.id === e.selectedNote), g = e.noteDraft?.photoId === p ? e.noteDraft : null, _ = e.here.developPhotoId === p, v = !_ && e.here.selectedIds.length > 1, y = !!g && g.x < 0, b = () => {
+		Q.startNote(p), $.develop.setCanvasTool(ms);
+	}, x = () => {
+		Q.cancelNote(), u && $.develop.setCanvasTool(null), f("");
+	}, S = () => {
+		Q.postNote(d), f("");
+	};
+	return /* @__PURE__ */ X.createElement(o, {
+		title: "Notes",
+		right: y ? /* @__PURE__ */ X.createElement(n, {
+			size: "sm",
+			variant: "ghost",
+			title: "Click the photo where the note belongs",
+			onClick: x
+		}, "Cancel") : /* @__PURE__ */ X.createElement(n, {
+			size: "sm",
+			variant: "ghost",
+			disabled: !_ || !!g,
+			title: _ ? "Pin a note to a point of the photo" : v ? "Notes are for one photo at a time: open one in Develop to pin a note to it" : "Open the photo in Develop to pin a note to it",
+			onClick: b
+		}, "Add note")
+	}, /* @__PURE__ */ X.createElement(s, { gap: 6 }, g && !y && /* @__PURE__ */ X.createElement(a, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: {
+		flex: 1,
+		minWidth: 0
+	} }, /* @__PURE__ */ X.createElement(l, {
+		value: d,
+		autoFocus: !0,
+		onChange: f,
+		onKeyDown: (e) => {
+			e.key === "Enter" && S(), e.key === "Escape" && x();
+		},
+		placeholder: "Note",
+		"aria-label": "Note"
+	})), /* @__PURE__ */ X.createElement(n, {
+		size: "sm",
+		disabled: !d.trim(),
+		onClick: S
+	}, "Post"), /* @__PURE__ */ X.createElement(n, {
+		size: "sm",
+		variant: "ghost",
+		onClick: x
+	}, "Cancel")), v && /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "muted"
+	}, "Select one photo to see its notes."), !v && m.length === 0 && !g && /* @__PURE__ */ X.createElement(c, {
+		size: "xs",
+		tone: "muted"
+	}, "No notes on this photo."), !v && m.length > 0 && /* @__PURE__ */ X.createElement(r, {
+		ariaLabel: "Notes",
+		onBackgroundClick: () => h >= 0 && Q.selectNote(m[h].id)
+	}, m.map((e, n) => /* @__PURE__ */ X.createElement(i, {
+		key: e.id,
+		label: `${n + 1}. ${e.text}`,
+		detail: Zo(e, (e) => Q.nameOf(e), t).detail,
+		title: Zo(e, (e) => Q.nameOf(e), t).title,
+		selected: n === h,
+		dimmed: e.done,
+		onClick: () => Q.selectNote(e.id),
+		actions: [{
+			label: e.done ? `Reopen note ${n + 1}` : `Resolve note ${n + 1}`,
+			icon: e.done ? "↺" : "✓",
+			title: e.done ? "Reopen" : "Resolve",
+			pressed: e.done,
+			onClick: () => Q.resolveNote(p, e.id, !e.done)
+		}],
+		onRemove: () => void Z.confirmDialog({
+			title: "Delete note",
+			message: "Delete this note and its replies for everyone in the room?",
+			confirmLabel: "Delete",
+			variant: "danger"
+		}).then((t) => t && Q.deleteNote(p, e.id)),
+		removeLabel: `Delete note ${n + 1}`
+	}))), !v && h >= 0 && /* @__PURE__ */ X.createElement(hs, {
+		key: m[h].id,
+		note: m[h],
+		n: h + 1,
+		photoId: p
+	})));
 }
 //#endregion
 //#region src/ui/CollabPanel.tsx
-function Fi() {
-	return Z.useSyncExternalStore($.subscribe, $.getView);
+function _s() {
+	return X.useSyncExternalStore(Q.subscribe, Q.getView);
 }
-function Ii(e = 5e3) {
-	let [t, n] = Z.useState(Date.now());
-	return Z.useEffect(() => {
+function vs(e = 5e3) {
+	let [t, n] = X.useState(Date.now());
+	return X.useEffect(() => {
 		let t = setInterval(() => n(Date.now()), e);
 		return () => clearInterval(t);
 	}, [e]), t;
 }
-function Li({ view: e }) {
-	let { Field: t, Row: n, Select: r, TextInput: i } = Q, [a, o] = Z.useState(e.profile.name);
-	return Z.useEffect(() => o(e.profile.name), [e.profile.name]), /* @__PURE__ */ Z.createElement(n, {
+function ys({ view: e }) {
+	let { Field: t, Row: n, Select: r, TextInput: i } = Z, [a, o] = X.useState(e.profile.name);
+	return X.useEffect(() => o(e.profile.name), [e.profile.name]), /* @__PURE__ */ X.createElement(n, {
 		gap: 8,
 		align: "flex-end"
-	}, /* @__PURE__ */ Z.createElement("div", { style: {
+	}, /* @__PURE__ */ X.createElement("div", { style: {
 		flex: 1,
 		minWidth: 0
-	} }, /* @__PURE__ */ Z.createElement(t, { label: "Your name" }, /* @__PURE__ */ Z.createElement(i, {
+	} }, /* @__PURE__ */ X.createElement(t, { label: "Your name" }, /* @__PURE__ */ X.createElement(i, {
 		value: a,
 		onChange: o,
-		onBlur: () => $.setProfile({
+		onBlur: () => Q.setProfile({
 			...e.profile,
 			name: a.trim()
 		}),
 		placeholder: "Shown to the team",
 		"aria-label": "Your name"
-	}))), /* @__PURE__ */ Z.createElement("div", { style: { width: 110 } }, /* @__PURE__ */ Z.createElement(t, { label: "Role" }, /* @__PURE__ */ Z.createElement(r, {
+	}))), /* @__PURE__ */ X.createElement("div", { style: { width: 110 } }, /* @__PURE__ */ X.createElement(t, { label: "Role" }, /* @__PURE__ */ X.createElement(r, {
 		value: e.profile.role,
-		onChange: (t) => $.setProfile({
+		onChange: (t) => Q.setProfile({
 			...e.profile,
 			role: y.find((e) => e === t) ?? ""
 		}),
@@ -4281,157 +6411,195 @@ function Li({ view: e }) {
 			label: "None"
 		}, ...y.map((e) => ({
 			value: e,
-			label: ki[e]
+			label: Ho[e]
 		}))],
 		ariaLabel: "Your role"
 	}))));
 }
-var Ri = {
+var bs = {
 	display: "flex",
 	flexDirection: "column",
 	overflowWrap: "anywhere",
 	minWidth: 0
 };
-function zi({ view: e, now: t }) {
-	let { Badge: n, Button: r, Card: i, Section: a, Stack: o, Text: s } = Q, c = e.room, l = e.engine;
+function xs({ view: e, now: t }) {
+	let { Badge: n, Button: r, Card: i, Section: a, Stack: o, Text: s } = Z, c = e.room, l = e.engine;
 	if (!c) return null;
 	let u = c.transport === "folder" ? `Shared folder: ${c.folderLabel || "chosen folder"}` : e.relayMode === "socket" ? "Relay, live connection." : "Relay, checked every few seconds.", d = e.phase === "running" ? l?.phase === "live" ? "Connected" : l?.phase === "offline" ? "Offline" : l?.phase === "problem" ? "Problem" : "Connecting" : e.phase === "starting" ? "Starting" : e.phase === "problem" ? "Problem" : "Paused", f = e.phase === "problem" ? e.problem : l?.phase === "live" ? "" : l?.detail ?? "";
-	return /* @__PURE__ */ Z.createElement(i, null, /* @__PURE__ */ Z.createElement(a, {
+	return /* @__PURE__ */ X.createElement(i, null, /* @__PURE__ */ X.createElement(a, {
 		title: "Room",
-		right: /* @__PURE__ */ Z.createElement(n, null, d)
-	}, /* @__PURE__ */ Z.createElement(o, { gap: 6 }, /* @__PURE__ */ Z.createElement("div", { style: Ri }, /* @__PURE__ */ Z.createElement(s, {
+		right: /* @__PURE__ */ X.createElement(n, null, d)
+	}, /* @__PURE__ */ X.createElement(o, { gap: 6 }, /* @__PURE__ */ X.createElement("div", { style: bs }, /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "secondary",
 		title: c.transport === "folder" ? "It keeps the record; through it, changes take seconds to minutes." : void 0
-	}, u)), f && /* @__PURE__ */ Z.createElement(s, {
+	}, u)), f && /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "danger"
-	}, f), l && l.members.length > 0 && /* @__PURE__ */ Z.createElement(s, {
+	}, f), l && l.members.length > 0 && /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "secondary"
-	}, "Connected directly to ", l.members.filter((e) => e.link === "direct").length, " of ", l.members.length, " ", l.members.length === 1 ? "teammate" : "teammates"), e.phase === "other-project" && /* @__PURE__ */ Z.createElement(o, { gap: 6 }, /* @__PURE__ */ Z.createElement(s, {
+	}, "Connected directly to ", l.members.filter((e) => e.link === "direct").length, " of ", l.members.length, " ", l.members.length === 1 ? "teammate" : "teammates"), e.phase === "other-project" && /* @__PURE__ */ X.createElement(o, { gap: 6 }, /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "secondary"
-	}, "This room follows ", c.project || "another project", ". Open it to sync, or let the room follow the project open now."), /* @__PURE__ */ Z.createElement(r, {
+	}, "This room follows ", c.project || "another project", ". Open it to sync, or let the room follow the project open now."), /* @__PURE__ */ X.createElement(r, {
 		size: "sm",
-		onClick: () => void $.useOpenProject()
-	}, "Use this project")), e.phase === "no-project" && /* @__PURE__ */ Z.createElement(s, {
+		onClick: () => void Q.useOpenProject()
+	}, "Use this project")), e.phase === "no-project" && /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "secondary"
-	}, "Open the shoot's folder to sync."), l && l.unsent > 0 && /* @__PURE__ */ Z.createElement(s, {
+	}, "Open the shoot's folder to sync."), l && l.unsent > 0 && /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "secondary"
-	}, l.unsent, " ", l.unsent === 1 ? "change" : "changes", " waiting to be sent"), l && l.rejected > 0 && /* @__PURE__ */ Z.createElement(s, {
+	}, l.unsent, " ", l.unsent === 1 ? "change" : "changes", " waiting to be sent"), l && l.rejected > 0 && /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "warning"
-	}, l.rejected, " ", l.rejected === 1 ? "entry" : "entries", " turned away: not sealed with this room's code"), l?.held.map((e) => /* @__PURE__ */ Z.createElement(s, {
+	}, l.rejected, " ", l.rejected === 1 ? "entry" : "entries", " turned away: not sealed with this room's code"), l?.held.map((e) => /* @__PURE__ */ X.createElement(s, {
 		key: e.by,
 		size: "xs",
 		tone: "warning"
-	}, e.name, "'s clock runs ", Mi(e.aheadMs), " ahead; their changes wait until it is set right.")), c.transport === "relay" && e.phase === "running" && e.relayMode === "poll" && e.socketAccess !== "unavailable" && /* @__PURE__ */ Z.createElement(Hi, {
+	}, e.name, "'s clock runs ", qo(e.aheadMs), " ahead; their changes wait until it is set right.")), c.transport === "relay" && e.phase === "running" && e.relayMode === "poll" && e.socketAccess !== "unavailable" && /* @__PURE__ */ X.createElement(ws, {
 		relayUrl: c.relayUrl,
 		access: e.socketAccess
-	}), /* @__PURE__ */ Z.createElement(s, {
+	}), /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "muted"
-	}, "Last change from the team: ", ji(Vi(e), t)), e.roomId && /* @__PURE__ */ Z.createElement("div", { style: Ri }, /* @__PURE__ */ Z.createElement(s, {
+	}, "Last change from the team: ", Ko(Cs(e), t)), e.roomId && /* @__PURE__ */ X.createElement("div", { style: bs }, /* @__PURE__ */ X.createElement(s, {
 		size: "xs",
 		tone: "muted",
 		mono: !0,
 		selectable: !0
-	}, "Room id ", Bi(e.roomId)[0], /* @__PURE__ */ Z.createElement("wbr", null), Bi(e.roomId)[1])))));
+	}, "Room id ", Ss(e.roomId)[0], /* @__PURE__ */ X.createElement("wbr", null), Ss(e.roomId)[1])))));
 }
-function Bi(e) {
+function Ss(e) {
 	let t = Math.ceil(e.length / 2);
 	return [e.slice(0, t), e.slice(t)];
 }
-function Vi(e) {
+function Cs(e) {
 	let t = (e.engine?.members ?? []).map((e) => e.lastChangeAt).filter((e) => e !== null);
 	return t.length ? Math.max(...t) : null;
 }
-function Hi({ relayUrl: e, access: t }) {
-	let { Button: n, Text: r } = Q;
-	return t === "after-restart" ? /* @__PURE__ */ Z.createElement(r, {
+function ws({ relayUrl: e, access: t }) {
+	let { Button: n, Text: r } = Z;
+	return t === "after-restart" ? /* @__PURE__ */ X.createElement(r, {
 		size: "xs",
 		tone: "secondary"
-	}, "Restart Safelight to switch to the live connection.") : /* @__PURE__ */ Z.createElement(n, {
+	}, "Restart Safelight to switch to the live connection.") : /* @__PURE__ */ X.createElement(n, {
 		size: "sm",
-		onClick: () => void $.allowLiveConnection(e)
+		onClick: () => void Q.allowLiveConnection(e)
 	}, "Use a live connection");
 }
-function Ui({ text: e }) {
-	let { Text: t } = Q;
-	return /* @__PURE__ */ Z.createElement(t, {
+function Ts({ text: e }) {
+	let { Text: t } = Z;
+	return /* @__PURE__ */ X.createElement(t, {
 		size: "xs",
 		tone: "secondary",
 		truncate: !0,
 		title: e
 	}, e);
 }
-function Wi({ view: e, now: t }) {
-	let { Section: n, Stack: r, Row: i, Text: a, tokens: o } = Q, s = e.engine?.members ?? [];
-	return /* @__PURE__ */ Z.createElement(n, { title: "People" }, s.length === 0 ? /* @__PURE__ */ Z.createElement(a, {
+function Es({ view: e, now: t }) {
+	let { Section: n, Stack: r, Row: i, Text: a, tokens: o } = Z, s = e.engine?.members ?? [];
+	return /* @__PURE__ */ X.createElement(n, { title: "People" }, s.length === 0 ? /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "muted"
-	}, "Nobody else has been heard from yet.") : /* @__PURE__ */ Z.createElement(r, { gap: 4 }, s.map((e) => /* @__PURE__ */ Z.createElement(i, {
+	}, "Nobody else has been heard from yet.") : /* @__PURE__ */ X.createElement(r, { gap: 4 }, s.map((e) => /* @__PURE__ */ X.createElement(i, {
 		key: e.id,
 		gap: 6,
 		align: "baseline"
-	}, /* @__PURE__ */ Z.createElement("span", { style: {
+	}, /* @__PURE__ */ X.createElement("span", { style: {
 		width: 6,
 		height: 6,
 		borderRadius: 3,
 		flex: "none",
 		background: e.fresh ? o.labelGreen : o.textMuted
-	} }), /* @__PURE__ */ Z.createElement(a, null, e.name), e.role && /* @__PURE__ */ Z.createElement(a, {
+	} }), /* @__PURE__ */ X.createElement(a, null, e.name), e.role && /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "muted"
-	}, ki[e.role]), /* @__PURE__ */ Z.createElement("div", { style: {
+	}, Ho[e.role]), /* @__PURE__ */ X.createElement("div", { style: {
 		flex: 1,
 		minWidth: 0
-	} }, /* @__PURE__ */ Z.createElement(Ui, { text: e.fresh ? e.photo ? `${Pi(e.module, e.editing, e.role)} ${$.photoNameFor(e.photo)}` : Pi(e.module, !1, e.role) : `seen ${ji(e.seenAt, t)}` })), /* @__PURE__ */ Z.createElement("span", { style: { flex: "none" } }, /* @__PURE__ */ Z.createElement(a, {
+	} }, /* @__PURE__ */ X.createElement(Ts, { text: e.fresh ? e.photo ? `${Qo(e.module, e.editing, e.role)} ${Q.photoNameFor(e.photo)}` : Qo(e.module, !1, e.role) : `seen ${Ko(e.seenAt, t)}` })), /* @__PURE__ */ X.createElement("span", { style: { flex: "none" } }, /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
-		tone: e.link === "direct" ? "success" : "muted"
-	}, Ni(e)))))));
+		tone: e.link === "direct" ? "success" : "muted",
+		title: Yo(e)
+	}, Jo(e)))))));
 }
-function Gi({ view: e }) {
-	let { Button: t, Section: n, SegmentedControl: r, Stack: i, Text: a } = Q, o = e.here.selectedIds.length ? e.here.selectedIds : e.here.photoId ? [e.here.photoId] : [], s = e.here.photoId, c = s ? $.photoInfo(s) : null;
-	return !s || !c ? null : /* @__PURE__ */ Z.createElement(n, { title: o.length > 1 ? `${o.length} photos` : "This photo" }, /* @__PURE__ */ Z.createElement(i, { gap: 6 }, /* @__PURE__ */ Z.createElement(r, {
+function Ds({ view: e, ids: t }) {
+	let { Button: n, Row: r, Select: i } = Z, [a, o] = X.useState(""), [s, c] = X.useState("editing"), l = e.team.some((e) => e.id === a) ? a : "";
+	return /* @__PURE__ */ X.createElement(r, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: {
+		flex: 1,
+		minWidth: 0
+	} }, /* @__PURE__ */ X.createElement(i, {
+		value: l,
+		onChange: o,
+		options: [{
+			value: "",
+			label: "Nobody"
+		}, ...e.team.map((e) => ({
+			value: e.id,
+			label: e.name
+		}))],
+		ariaLabel: "Send to"
+	})), /* @__PURE__ */ X.createElement("div", { style: { width: 92 } }, /* @__PURE__ */ X.createElement(i, {
+		value: s,
+		onChange: (e) => wt(e) && c(e),
+		options: St.map((e) => ({
+			value: e,
+			label: Go[e]
+		})),
+		ariaLabel: "For"
+	})), /* @__PURE__ */ X.createElement(n, {
+		size: "sm",
+		disabled: t.length === 0,
+		title: l ? "Assign the selected photos and set their stage to match" : "Take the selected photos off everyone's list",
+		onClick: () => Q.assign(t, l, l ? s : null)
+	}, "Send"));
+}
+function Os({ view: e }) {
+	let { Button: t, Section: n, SegmentedControl: r, Stack: i, Text: a } = Z, o = e.here.selectedIds.length ? e.here.selectedIds : e.here.photoId ? [e.here.photoId] : [], s = e.here.photoId, c = s ? Q.photoInfo(s) : null;
+	return !s || !c ? null : /* @__PURE__ */ X.createElement(n, { title: o.length > 1 ? `${o.length} photos` : "This photo" }, /* @__PURE__ */ X.createElement(i, { gap: 6 }, /* @__PURE__ */ X.createElement(r, {
 		size: "sm",
 		value: c.stage,
 		onChange: (e) => {
-			let t = je(e) ? e : void 0;
-			t && $.setStage(o, t);
+			let t = Ve(e) ? e : void 0;
+			t && Q.setStage(o, t);
 		},
-		options: Te.map((e) => ({
+		options: Fe.map((e) => ({
 			value: e,
-			label: Ai[e]
+			label: Uo[e]
 		}))
-	}), c.editedBy.length > 0 && /* @__PURE__ */ Z.createElement(a, {
+	}), c.assignee && /* @__PURE__ */ X.createElement(a, {
+		size: "xs",
+		tone: "secondary"
+	}, "Assigned to ", c.assigneeName), /* @__PURE__ */ X.createElement(Ds, {
+		view: e,
+		ids: o
+	}), c.editedBy.length > 0 && /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "warning"
-	}, "Being edited by ", c.editedBy.join(", ")), c.viewedBy.length > 0 && /* @__PURE__ */ Z.createElement(a, {
+	}, "Being edited by ", c.editedBy.join(", ")), c.viewedBy.length > 0 && /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "secondary"
-	}, "Also open for ", c.viewedBy.join(", ")), c.waitingEdit && /* @__PURE__ */ Z.createElement(i, { gap: 4 }, /* @__PURE__ */ Z.createElement(a, {
+	}, "Also open for ", c.viewedBy.join(", ")), c.waitingEdit && /* @__PURE__ */ X.createElement(i, { gap: 4 }, /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "secondary"
-	}, c.waitingEditBy, " changed this photo's edit."), /* @__PURE__ */ Z.createElement(t, {
+	}, c.waitingEditBy, " changed this photo's edit."), /* @__PURE__ */ X.createElement(t, {
 		size: "sm",
 		title: "Otherwise it is applied when you leave the photo",
-		onClick: () => void $.applyWaitingEdit(s)
-	}, "Apply their edit")), c.tooBig && /* @__PURE__ */ Z.createElement(a, {
+		onClick: () => void Q.applyWaitingEdit(s)
+	}, "Apply their edit")), c.tooBig && /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "muted"
 	}, "Part of this edit is too big to share (over 200 KB) and stays here.")));
 }
-function Ki({ view: e }) {
-	let { Button: t, Row: n, Section: r, Stack: i, Text: a, TextInput: o } = Q, [s, c] = Z.useState(""), [l, u] = Z.useState(null), d = e.here.selectedIds.length ? e.here.selectedIds : e.here.photoId ? [e.here.photoId] : [], f = e.here.photoId ? $.photoInfo(e.here.photoId) : null, p = () => {
-		$.createCollection(s) && c("");
+function ks({ view: e }) {
+	let { Button: t, Row: n, Section: r, Stack: i, Text: a, TextInput: o } = Z, [s, c] = X.useState(""), [l, u] = X.useState(null), d = e.here.selectedIds.length ? e.here.selectedIds : e.here.photoId ? [e.here.photoId] : [], f = e.here.photoId ? Q.photoInfo(e.here.photoId) : null, p = () => {
+		Q.createCollection(s) && c("");
 	};
-	return /* @__PURE__ */ Z.createElement(r, { title: "Team collections" }, /* @__PURE__ */ Z.createElement(i, { gap: 4 }, e.collections.map((r) => {
+	return /* @__PURE__ */ X.createElement(r, { title: "Team collections" }, /* @__PURE__ */ X.createElement(i, { gap: 4 }, e.collections.map((r) => {
 		let i = e.filter.collection === r.id, s = f?.collections.includes(r.id) ?? !1;
-		return l?.id === r.id ? /* @__PURE__ */ Z.createElement(o, {
+		return l?.id === r.id ? /* @__PURE__ */ X.createElement(o, {
 			key: r.id,
 			value: l.name,
 			autoFocus: !0,
@@ -4440,16 +6608,16 @@ function Ki({ view: e }) {
 				name: e
 			}),
 			onBlur: () => {
-				$.renameCollection(r.id, l.name), u(null);
+				Q.renameCollection(r.id, l.name), u(null);
 			},
 			onKeyDown: (e) => {
 				e.key === "Enter" && e.currentTarget.blur(), e.key === "Escape" && u(null);
 			},
 			"aria-label": "Collection name"
-		}) : /* @__PURE__ */ Z.createElement(n, {
+		}) : /* @__PURE__ */ X.createElement(n, {
 			key: r.id,
 			gap: 4
-		}, /* @__PURE__ */ Z.createElement("div", {
+		}, /* @__PURE__ */ X.createElement("div", {
 			onDoubleClick: () => u({
 				id: r.id,
 				name: r.name
@@ -4459,33 +6627,33 @@ function Ki({ view: e }) {
 				flex: 1,
 				minWidth: 0
 			}
-		}, /* @__PURE__ */ Z.createElement(a, { truncate: !0 }, r.name, " ", /* @__PURE__ */ Z.createElement(a, { tone: "muted" }, r.count))), /* @__PURE__ */ Z.createElement(t, {
+		}, /* @__PURE__ */ X.createElement(a, { truncate: !0 }, r.name, " ", /* @__PURE__ */ X.createElement(a, { tone: "muted" }, r.count))), /* @__PURE__ */ X.createElement(t, {
 			size: "sm",
 			variant: "ghost",
 			active: i,
 			title: "Show only this collection in the grid",
-			onClick: () => $.setFilter({
+			onClick: () => Q.setFilter({
 				...e.filter,
 				collection: i ? "" : r.id
 			})
-		}, "Show"), /* @__PURE__ */ Z.createElement(t, {
+		}, "Show"), /* @__PURE__ */ X.createElement(t, {
 			size: "sm",
 			variant: "ghost",
 			disabled: d.length === 0,
 			title: s ? "Take the selected photos out" : "Add the selected photos",
-			onClick: () => $.setInCollection(d, r.id, !s)
-		}, s ? "Remove" : "Add"), /* @__PURE__ */ Z.createElement(t, {
+			onClick: () => Q.setInCollection(d, r.id, !s)
+		}, s ? "Remove" : "Add"), /* @__PURE__ */ X.createElement(t, {
 			size: "sm",
 			variant: "ghost",
 			title: "Delete this collection for everyone",
-			onClick: () => void Q.confirmDialog({
+			onClick: () => void Z.confirmDialog({
 				title: "Delete team collection",
 				message: `Delete “${r.name}” for everyone in the room? The photos stay where they are.`,
 				confirmLabel: "Delete",
 				variant: "danger"
-			}).then((e) => e && $.deleteCollection(r.id))
+			}).then((e) => e && Q.deleteCollection(r.id))
 		}, "✕"));
-	}), /* @__PURE__ */ Z.createElement(n, { gap: 4 }, /* @__PURE__ */ Z.createElement("div", { style: { flex: 1 } }, /* @__PURE__ */ Z.createElement(o, {
+	}), /* @__PURE__ */ X.createElement(n, { gap: 4 }, /* @__PURE__ */ X.createElement("div", { style: { flex: 1 } }, /* @__PURE__ */ X.createElement(o, {
 		value: s,
 		onChange: c,
 		onKeyDown: (e) => {
@@ -4493,150 +6661,164 @@ function Ki({ view: e }) {
 		},
 		placeholder: "New collection",
 		"aria-label": "New collection name"
-	})), /* @__PURE__ */ Z.createElement(t, {
+	})), /* @__PURE__ */ X.createElement(t, {
 		size: "sm",
 		disabled: !s.trim(),
 		onClick: p
 	}, "New"))));
 }
-function qi({ view: e }) {
-	let { Section: t, Select: n, Stack: r, Toggle: i } = Q;
-	return /* @__PURE__ */ Z.createElement(t, { title: "Grid" }, /* @__PURE__ */ Z.createElement(r, { gap: 6 }, /* @__PURE__ */ Z.createElement(n, {
+function As({ view: e }) {
+	let { Section: t, Select: n, Stack: r, Toggle: i } = Z;
+	return /* @__PURE__ */ X.createElement(t, { title: "Grid" }, /* @__PURE__ */ X.createElement(r, { gap: 6 }, /* @__PURE__ */ X.createElement(n, {
 		value: e.filter.stage,
-		onChange: (t) => $.setFilter({
+		onChange: (t) => Q.setFilter({
 			...e.filter,
-			stage: je(t) ? t : ""
+			stage: Ve(t) ? t : ""
 		}),
 		options: [{
 			value: "",
 			label: "Every stage"
-		}, ...Te.map((e) => ({
+		}, ...Fe.map((e) => ({
 			value: e,
-			label: `Only ${Ai[e].toLowerCase()}`
+			label: `Only ${Uo[e].toLowerCase()}`
 		}))],
 		ariaLabel: "Show photos at stage"
-	}), /* @__PURE__ */ Z.createElement(i, {
+	}), /* @__PURE__ */ X.createElement(i, {
+		checked: e.filter.assignedToMe,
+		onChange: (t) => Q.setFilter({
+			...e.filter,
+			assignedToMe: t
+		}),
+		label: "Assigned to me"
+	}), /* @__PURE__ */ X.createElement(i, {
 		checked: e.filter.hideOthersEditing,
-		onChange: (t) => $.setFilter({
+		onChange: (t) => Q.setFilter({
 			...e.filter,
 			hideOthersEditing: t
 		}),
 		label: "Hide photos others are editing"
 	})));
 }
-function Ji({ view: e }) {
-	let { Button: t, Field: n, Section: r, Stack: i, Text: a, TextInput: o, Toggle: s } = Q, c = e.realtime.turn, [l, u] = Z.useState(c?.url ?? ""), [d, f] = Z.useState(c?.username ?? ""), [p, m] = Z.useState(c?.credential ?? "");
-	if (!e.directAvailable) return /* @__PURE__ */ Z.createElement(r, { title: "Connections" }, /* @__PURE__ */ Z.createElement(a, {
+function js({ view: e }) {
+	let { Button: t, Field: n, Section: r, Stack: i, Text: a, TextInput: o, Toggle: s } = Z, c = e.realtime.turn, [l, u] = X.useState(c?.url ?? ""), [d, f] = X.useState(c?.username ?? ""), [p, m] = X.useState(c?.credential ?? ""), h = e.engine?.compaction ? /* @__PURE__ */ X.createElement(a, {
+		size: "xs",
+		tone: "warning",
+		selectable: !0
+	}, "The room's record isn't being kept small: ", e.engine.compaction) : null;
+	if (!e.directAvailable) return /* @__PURE__ */ X.createElement(r, { title: "Connections" }, /* @__PURE__ */ X.createElement(i, { gap: 8 }, /* @__PURE__ */ X.createElement(a, {
 		size: "xs",
 		tone: "muted"
-	}, "Direct connections aren't available in this window."));
-	let h = Se(l), g = l !== (c?.url ?? "") || d !== (c?.username ?? "") || p !== (c?.credential ?? "");
-	return /* @__PURE__ */ Z.createElement(r, { title: "Connections" }, /* @__PURE__ */ Z.createElement(i, { gap: 8 }, /* @__PURE__ */ Z.createElement(s, {
+	}, "Direct connections aren't available in this window."), h));
+	let g = Me(l), _ = l !== (c?.url ?? "") || d !== (c?.username ?? "") || p !== (c?.credential ?? "");
+	return /* @__PURE__ */ X.createElement(r, { title: "Connections" }, /* @__PURE__ */ X.createElement(i, { gap: 8 }, h, /* @__PURE__ */ X.createElement(s, {
 		checked: e.realtime.publicSignalling,
-		onChange: (t) => $.setRealtime({
+		onChange: (t) => Q.setRealtime({
 			...e.realtime,
 			publicSignalling: t
 		}),
-		label: /* @__PURE__ */ Z.createElement("span", { title: `Teammates connect directly, so changes arrive at once. To find each other they leave sealed notes on public Nostr relays and WebTorrent trackers, which see your IP address and a room tag that changes daily, never your photos or edits. Off, they find each other through ${e.room?.transport === "relay" ? "your relay" : "the shared folder, which is slower"}.` }, "Find teammates over the internet"),
+		label: /* @__PURE__ */ X.createElement("span", { title: `Teammates connect directly, so changes arrive at once. To find each other they leave sealed notes on public Nostr relays and WebTorrent trackers, which see your IP address and a room tag that changes daily, never your photos or edits. Off, they find each other through ${e.room?.transport === "relay" ? "your relay" : "the shared folder, which is slower"}.` }, "Find teammates over the internet"),
 		ariaLabel: "Find teammates over the internet"
-	}), /* @__PURE__ */ Z.createElement(n, { label: "TURN server (optional)" }, /* @__PURE__ */ Z.createElement(i, { gap: 4 }, /* @__PURE__ */ Z.createElement(o, {
+	}), /* @__PURE__ */ X.createElement(n, { label: "TURN server (optional)" }, /* @__PURE__ */ X.createElement(i, { gap: 4 }, /* @__PURE__ */ X.createElement(o, {
 		value: l,
 		onChange: u,
 		placeholder: "turns:turn.your-studio.com:5349",
 		"aria-label": "TURN server",
 		title: "For networks that block direct connections, if your studio runs one: turn: or turns: address."
-	}), /* @__PURE__ */ Z.createElement(o, {
+	}), /* @__PURE__ */ X.createElement(o, {
 		value: d,
 		onChange: f,
 		placeholder: "User name",
 		"aria-label": "TURN user name"
-	}), /* @__PURE__ */ Z.createElement(o, {
+	}), /* @__PURE__ */ X.createElement(o, {
 		value: p,
 		onChange: m,
 		type: "password",
 		placeholder: "Password",
 		"aria-label": "TURN password"
-	}), /* @__PURE__ */ Z.createElement(t, {
+	}), /* @__PURE__ */ X.createElement(t, {
 		size: "sm",
-		disabled: !g || l !== "" && !h,
-		onClick: () => $.setRealtime({
+		disabled: !_ || l !== "" && !g,
+		onClick: () => Q.setRealtime({
 			...e.realtime,
-			turn: h ? {
-				url: h,
+			turn: g ? {
+				url: g,
 				username: d,
 				credential: p
 			} : null
 		})
 	}, "Save")))));
 }
-function Yi({ autoStage: e }) {
-	let { Button: t, Row: n, Stack: r, Toggle: i } = Q, [a, o] = Z.useState(!1);
-	return /* @__PURE__ */ Z.createElement(r, { gap: 8 }, /* @__PURE__ */ Z.createElement(i, {
+function Ms({ autoStage: e }) {
+	let { Button: t, Row: n, Stack: r, Toggle: i } = Z, [a, o] = X.useState(!1);
+	return /* @__PURE__ */ X.createElement(r, { gap: 8 }, /* @__PURE__ */ X.createElement(i, {
 		checked: e,
-		onChange: (e) => $.setAutoStage(e),
+		onChange: (e) => Q.setAutoStage(e),
 		label: "Advance stages automatically"
-	}), /* @__PURE__ */ Z.createElement(n, { gap: 6 }, /* @__PURE__ */ Z.createElement(t, {
+	}), /* @__PURE__ */ X.createElement(n, { gap: 6 }, /* @__PURE__ */ X.createElement(t, {
 		size: "sm",
-		onClick: () => void $.copyCode().then(() => {
+		onClick: () => void Q.copyCode().then(() => {
 			o(!0), setTimeout(() => o(!1), 2e3);
 		})
-	}, a ? "Copied" : "Copy room code"), /* @__PURE__ */ Z.createElement(t, {
+	}, a ? "Copied" : "Copy room code"), /* @__PURE__ */ X.createElement(t, {
 		size: "sm",
 		variant: "danger",
-		onClick: () => void Q.confirmDialog({
+		onClick: () => void Z.confirmDialog({
 			title: "Leave room",
 			message: "Stop syncing with this room on this computer? Your catalogue keeps everything it has. You can join again with the room code.",
 			confirmLabel: "Leave"
-		}).then((e) => e ? $.leaveRoom() : void 0)
+		}).then((e) => e ? Q.leaveRoom() : void 0)
 	}, "Leave room")));
 }
-function Xi() {
-	let { Stack: e, Text: t } = Q, n = Fi(), r = Ii();
-	return n.mainWindow ? /* @__PURE__ */ Z.createElement("div", { style: { padding: 12 } }, /* @__PURE__ */ Z.createElement(e, { gap: 14 }, /* @__PURE__ */ Z.createElement(Li, { view: n }), n.room ? /* @__PURE__ */ Z.createElement(Z.Fragment, null, /* @__PURE__ */ Z.createElement(zi, {
+function Ns() {
+	let { Stack: e, Text: t } = Z, n = _s(), r = vs();
+	return n.mainWindow ? /* @__PURE__ */ X.createElement("div", { style: { padding: 12 } }, /* @__PURE__ */ X.createElement(e, { gap: 14 }, /* @__PURE__ */ X.createElement(ys, { view: n }), n.room ? /* @__PURE__ */ X.createElement(X.Fragment, null, /* @__PURE__ */ X.createElement(xs, {
 		view: n,
 		now: r
-	}), n.phase === "running" && /* @__PURE__ */ Z.createElement(Z.Fragment, null, /* @__PURE__ */ Z.createElement(Wi, {
+	}), n.phase === "running" && /* @__PURE__ */ X.createElement(X.Fragment, null, /* @__PURE__ */ X.createElement(Es, {
 		view: n,
 		now: r
-	}), /* @__PURE__ */ Z.createElement(Gi, { view: n }), /* @__PURE__ */ Z.createElement(Ki, { view: n }), /* @__PURE__ */ Z.createElement(qi, { view: n }), /* @__PURE__ */ Z.createElement(Ji, { view: n })), /* @__PURE__ */ Z.createElement(Yi, { autoStage: $.autoStage() })) : /* @__PURE__ */ Z.createElement(Oi, null))) : /* @__PURE__ */ Z.createElement("div", { style: { padding: 12 } }, /* @__PURE__ */ Z.createElement(t, {
+	}), /* @__PURE__ */ X.createElement(Os, { view: n }), /* @__PURE__ */ X.createElement(gs, {
+		view: n,
+		now: r
+	}), /* @__PURE__ */ X.createElement(ss, { now: r }), /* @__PURE__ */ X.createElement(ks, { view: n }), /* @__PURE__ */ X.createElement(ls, { view: n }), /* @__PURE__ */ X.createElement(As, { view: n }), /* @__PURE__ */ X.createElement(js, { view: n })), /* @__PURE__ */ X.createElement(Ms, { autoStage: Q.autoStage() })) : /* @__PURE__ */ X.createElement(is, null))) : /* @__PURE__ */ X.createElement("div", { style: { padding: 12 } }, /* @__PURE__ */ X.createElement(t, {
 		size: "xs",
 		tone: "secondary"
 	}, "Studio Collab runs in the main window. What you change here reaches the room through it."));
 }
 //#endregion
 //#region src/ui/PresenceBar.tsx
-function Zi() {
-	let { Text: e, tokens: t } = Q, n = Fi(), r = (n.engine?.members ?? []).filter((e) => e.fresh);
-	return n.phase !== "running" || r.length === 0 ? null : /* @__PURE__ */ Z.createElement("div", { style: {
+function Ps() {
+	let { Text: e, tokens: t } = Z, n = _s(), r = (n.engine?.members ?? []).filter((e) => e.fresh);
+	return n.phase !== "running" || r.length === 0 ? null : /* @__PURE__ */ X.createElement("div", { style: {
 		display: "flex",
 		gap: 14,
 		padding: "3px 10px",
 		borderBottom: `1px solid ${t.borderSubtle}`,
 		overflow: "hidden",
 		whiteSpace: "nowrap"
-	} }, r.map((n) => /* @__PURE__ */ Z.createElement("span", {
+	} }, r.map((n) => /* @__PURE__ */ X.createElement("span", {
 		key: n.id,
 		style: {
 			display: "inline-flex",
 			alignItems: "center",
 			gap: 5
 		}
-	}, /* @__PURE__ */ Z.createElement("span", { style: {
+	}, /* @__PURE__ */ X.createElement("span", { style: {
 		width: 6,
 		height: 6,
 		borderRadius: 3,
 		background: n.editing ? t.labelYellow : t.labelGreen
-	} }), /* @__PURE__ */ Z.createElement(e, null, n.name), n.photo && /* @__PURE__ */ Z.createElement(e, { tone: "secondary" }, Pi(n.module, n.editing, n.role), " ", $.photoNameFor(n.photo)))));
+	} }), /* @__PURE__ */ X.createElement(e, null, n.name), n.photo && /* @__PURE__ */ X.createElement(e, { tone: "secondary" }, Qo(n.module, n.editing, n.role), " ", Q.photoNameFor(n.photo)))));
 }
 //#endregion
 //#region src/index.tsx
-var Qi = `${O}.panel`, $i = null;
-function ea(e) {
-	let t = /* @__PURE__ */ new Set(), n = new di(Ei(e, t));
-	$i = n, Di(e.react, e.ui, n), e.registerPanel({
-		id: Qi,
+var Fs = `${O}.panel`, Is = null;
+function Ls(e) {
+	let t = /* @__PURE__ */ new Set(), n = new To(Bo(e, t));
+	Is = n, Vo(e.react, e.ui, n, e), e.registerPanel({
+		id: Fs,
 		title: "Studio Collab",
-		component: Xi,
+		component: Ns,
 		defaultDock: {
 			module: "library",
 			direction: "right"
@@ -4644,7 +6826,22 @@ function ea(e) {
 	}), e.registerSlot({
 		id: `${O}.presence`,
 		slot: "library-subbar",
-		component: Zi
+		component: Ps
+	}), e.registerSlot({
+		id: `${O}.notes`,
+		slot: "develop-canvas-overlay",
+		component: fs
+	}), e.registerThumbnailBadge({
+		id: `${O}.stage`,
+		component: ns,
+		order: 60
+	}), e.registerThumbnailBadge({
+		id: `${O}.assignee`,
+		component: rs,
+		order: 50
+	}), e.registerSettings({
+		title: "Studio Collab",
+		fields: ve
 	}), e.registerCatalogHooks({
 		id: `${O}.edits`,
 		onEditCommit: async ({ photo: e }) => {
@@ -4662,10 +6859,10 @@ function ea(e) {
 		process: async (e, t, r) => (r.markExported !== !1 && n.markExported(t.id), e)
 	}), n.start();
 }
-function ta() {
-	$i?.dispose(), $i = null;
+function Rs() {
+	Is?.dispose(), Is = null;
 }
 //#endregion
-export { Qi as PANEL_ID, ea as activate, ta as deactivate };
+export { Fs as PANEL_ID, Ls as activate, Rs as deactivate };
 
 //# sourceMappingURL=index.js.map

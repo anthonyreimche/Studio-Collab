@@ -33,10 +33,11 @@ class Bus {
 interface Heard {
   entries: { entries: string[]; from: string; at: number }[];
   presence: { data: string; from: string }[];
+  parcels: { data: string; from: string }[];
 }
 
 function mesh(room: Room, bus: Bus, member: string, createPeer: CreatePeer = realPeer, extra: Partial<ConstructorParameters<typeof PeerMesh>[0]> = {}) {
-  const heard: Heard = { entries: [], presence: [] };
+  const heard: Heard = { entries: [], presence: [], parcels: [] };
   const m: PeerMesh = new PeerMesh({
     room,
     memberId: member,
@@ -45,6 +46,7 @@ function mesh(room: Room, bus: Bus, member: string, createPeer: CreatePeer = rea
     iceServers: [],
     onEntries: (entries, from) => heard.entries.push({ entries, from, at: performance.now() }),
     onPresence: (data, from) => heard.presence.push({ data, from }),
+    onParcel: (data, from) => heard.parcels.push({ data, from }),
     gatherMs: 2000,
     ...extra,
   });
@@ -62,6 +64,23 @@ async function until(check: () => boolean, ms = 10_000) {
 }
 
 describe("PeerMesh over real WebRTC", () => {
+  it("sends parcels to one teammate down its channel, a few megabytes without flooding it", async () => {
+    const room = await deriveRoom(makeRoomCode());
+    const bus = new Bus();
+    const ana = mesh(room, bus, ANA);
+    const ben = mesh(room, bus, BEN);
+    expect(await ana.m.sendParcel(BEN, ["s1.too-early"])).toBe(false);
+    ana.m.start();
+    ben.m.start();
+    await until(() => ana.m.links()[BEN]?.state === "open" && ben.m.links()[ANA]?.state === "open");
+    const parts = Array.from({ length: 120 }, (_, i) => `s1.${i}.${"z".repeat(45_000)}`);
+    expect(await ana.m.sendParcel(BEN, parts)).toBe(true);
+    await until(() => ben.heard.parcels.length === parts.length, 20_000);
+    expect(ben.heard.parcels.map((p) => p.data)).toEqual(parts);
+    expect(ben.heard.parcels.every((p) => p.from === ANA)).toBe(true);
+    expect(ana.m.links()[BEN]?.state).toBe("open");
+  }, 30_000);
+
   it("connects two members once, however both start, and carries entries both ways in milliseconds", async () => {
     const room = await deriveRoom(makeRoomCode());
     const bus = new Bus();
@@ -145,9 +164,10 @@ describe("PeerMesh when a connection never opens", () => {
     ana.m.start();
     ben.m.start();
     await until(() => ana.m.links()[BEN]?.state === "connecting");
-    await until(() => ana.m.links()[BEN] === undefined, 2000);
+    await until(() => ana.m.links()[BEN]?.state === "failed", 2000);
     const tries = made;
     await new Promise((r) => setTimeout(r, 400));
     expect(made).toBe(tries);
+    expect(ana.m.links()[BEN]).toEqual({ state: "failed", rttMs: null });
   });
 });

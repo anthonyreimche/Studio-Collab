@@ -69,7 +69,7 @@ describe("Engine", () => {
     ana.engine.record([[P, "rating", 4]]);
     await settle(ana, ben);
     expect(ben.engine.state.value(P, "rating")).toBe(4);
-    expect(seen).toEqual([{ entity: P, field: "rating", value: 4 }]);
+    expect(seen).toEqual([{ entity: P, field: "rating", value: 4, by: ANA }]);
   });
 
   it("keeps the later of two changes to one field recorded before they are sent", async () => {

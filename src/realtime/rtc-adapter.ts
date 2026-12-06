@@ -11,6 +11,7 @@ interface EventTargetLike {
 
 export interface RawChannel extends EventTargetLike {
   readonly readyState: string;
+  readonly bufferedAmount?: number;
   send(data: string): void;
   close(): void;
 }
@@ -44,6 +45,9 @@ function adaptChannel(raw: RawChannel): DataChannelLike {
   return {
     get readyState() {
       return raw.readyState;
+    },
+    get bufferedAmount() {
+      return raw.bufferedAmount;
     },
     send: (data) => raw.send(data),
     close: () => raw.close(),

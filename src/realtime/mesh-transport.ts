@@ -7,10 +7,12 @@
 //
 // Signals go out on every path there is: the durable transport (the relay's
 // socket, or the folder as a slow last resort) and, unless the person turned
-// it off, public Nostr relays and WebTorrent trackers.
+// it off, public Nostr relays and WebTorrent trackers. A parcel for one
+// teammate goes down its channel where there is one, else the durable way;
+// compaction is the durable transport's alone.
 
 import type { Room } from "../crypto/room";
-import type { CollabTransport, TransportLink, TransportSink } from "../transport/types";
+import type { CollabTransport, ParcelEntries, TransportLink, TransportSink } from "../transport/types";
 import { PeerMesh, type CreatePeer, type IceServer, type MeshOptions } from "./mesh";
 import { SignalMux, signalTopic, type BusPhase, type SignalBus } from "./signal";
 
@@ -51,6 +53,7 @@ const HOUR_MS = 3_600_000;
 export class MeshTransport implements CollabTransport {
   readonly kind: string;
   readonly realtime = true;
+  readonly compaction?: "room" | "own";
   private readonly opts: MeshTransportOptions;
   private mesh: PeerMesh | null = null;
   private mux: SignalMux | null = null;
@@ -59,6 +62,7 @@ export class MeshTransport implements CollabTransport {
   constructor(opts: MeshTransportOptions) {
     this.opts = opts;
     this.kind = opts.durable.kind;
+    this.compaction = opts.durable.compaction;
   }
 
   async start(sink: TransportSink): Promise<void> {
@@ -74,6 +78,7 @@ export class MeshTransport implements CollabTransport {
       iceServers: this.opts.iceServers,
       onEntries: (entries, from) => sink.entries(entries.map((data) => ({ data, origin: from }))),
       onPresence: (data, from) => sink.presence(data, from),
+      onParcel: (data, from) => sink.parcel?.([{ data, origin: from }]),
       onChange: () => sink.linksChanged?.(),
       now,
       ...this.opts.mesh,
@@ -101,6 +106,28 @@ export class MeshTransport implements CollabTransport {
   publishPresence(entry: string): Promise<void> {
     this.mesh?.broadcastPresence(entry);
     return this.opts.durable.publishPresence(entry);
+  }
+
+  farewell(entry: string): void {
+    this.mesh?.broadcastPresence(entry);
+    const durable = this.opts.durable;
+    if (durable.farewell) durable.farewell(entry);
+    else void durable.publishPresence(entry).catch(() => {});
+  }
+
+  async sendParcel(to: string, entries: ParcelEntries, tag?: string): Promise<void> {
+    if (await this.mesh?.sendParcel(to, entries)) return;
+    if (!this.opts.durable.sendParcel) throw new Error("There is no way to that teammate now.");
+    await this.opts.durable.sendParcel(to, entries, tag);
+  }
+
+  async forgetParcel(to: string, tag: string): Promise<void> {
+    await this.opts.durable.forgetParcel?.(to, tag);
+  }
+
+  async compact(entries: string[], through: number): Promise<void> {
+    if (!this.opts.durable.compact) throw new Error("This room's record can't be compacted.");
+    await this.opts.durable.compact(entries, through);
   }
 
   links(): Record<string, TransportLink> {

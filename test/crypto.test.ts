@@ -102,7 +102,7 @@ describe("readPayload", () => {
     expect(readPayload(null)).toBeNull();
   });
 
-  it("takes presence, and drops a role it doesn't know", () => {
+  it("takes presence, with the ops it says it has taken, and drops a role it doesn't know", () => {
     const presence = {
       v: 1,
       kind: "presence",
@@ -115,7 +115,8 @@ describe("readPayload", () => {
       wall: 123,
       app: "1.0.0",
     };
-    expect(readPayload(presence)).toEqual(presence);
-    expect(readPayload({ ...presence, role: "boss" })).toEqual({ ...presence, role: "" });
+    expect(readPayload(presence)).toEqual({ ...presence, seen: {} });
+    expect(readPayload({ ...presence, role: "boss" })).toEqual({ ...presence, role: "", seen: {} });
+    expect(readPayload({ ...presence, seen: { aaaaaaaaaaaaaaaa: 4, x: -1 } })).toMatchObject({ seen: { aaaaaaaaaaaaaaaa: 4 } });
   });
 });

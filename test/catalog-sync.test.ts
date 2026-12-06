@@ -166,7 +166,7 @@ describe("CatalogSync", () => {
       expect(m.catalog.current("1")?.paramBag).toEqual({ "warmth.amount": 0.2 });
     }
     expect(ana.catalog.current("1")?.label).toBe("Studio Collab: Ben");
-    expect(ana.catalog.edits.get("1")?.stack.length).toBe(3);
+    expect(ana.catalog.edits.get("1")?.stack.map((s) => s.label)).toEqual(["Original", "Edit", "Edit", "Studio Collab: Ben"]);
   });
 
   it("holds a remote edit while the photo is open in Develop, then applies it", async () => {
