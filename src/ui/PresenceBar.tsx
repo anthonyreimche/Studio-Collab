@@ -5,7 +5,7 @@ import { activity } from "./format";
 import { useSessionView } from "./CollabPanel";
 
 export function PresenceBar() {
-  const { Text, tokens } = ui;
+  const { ColourMark, Text, tokens } = ui;
   const view = useSessionView();
   const here = (view.engine?.members ?? []).filter((m) => m.fresh);
   if (view.phase !== "running" || here.length === 0) return null;
@@ -22,7 +22,7 @@ export function PresenceBar() {
     >
       {here.map((m) => (
         <span key={m.id} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-          <span style={{ width: 6, height: 6, borderRadius: 3, background: m.editing ? tokens.labelYellow : tokens.labelGreen }} />
+          <ColourMark colour={m.editing ? tokens.labelYellow : tokens.labelGreen} filled={m.editing} />
           <Text>{m.name}</Text>
           {m.photo && (
             <Text tone="secondary">

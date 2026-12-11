@@ -156,6 +156,30 @@ describe("CollabPanel", () => {
     await waitFor(() => expect(ben.session.photoInfo("1")?.stage).toBe("edited"), { timeout: 5000 });
   });
 
+  it("marks who is here with the kit's ColourMark, filled while they edit (#369)", async () => {
+    const ana = start("Ana");
+    const code = await ana.session.createRoom(FOLDER);
+    const ben = start("Ben");
+    await ben.session.joinRoom(code, FOLDER);
+    ben.where.now = { module: "develop", developPhotoId: "1", photoId: "1", selectedIds: ["1"] };
+    ben.where.fire();
+    ana.where.now = { module: "library", developPhotoId: null, photoId: "1", selectedIds: ["1"] };
+    ana.where.fire();
+    initRuntime(React, fakeUi, ana.session, fakeHost);
+    const { container } = render(
+      <>
+        <PresenceBar />
+        <CollabPanel />
+      </>,
+    );
+    await screen.findByText("Being edited by Ben", {}, { timeout: 5000 });
+    const marks = [...container.querySelectorAll("[data-mark]")].map((m) => [m.getAttribute("data-mark"), m.getAttribute("data-filled")]);
+    expect(marks).toEqual([
+      ["var(--color-label-yellow)", "true"],
+      ["var(--color-label-green)", "true"],
+    ]);
+  });
+
   it("makes a team collection and adds the selected photo", async () => {
     const ana = start("Ana");
     await ana.session.createRoom({ transport: "folder", folderToken: "shared", folderLabel: "Shared" });

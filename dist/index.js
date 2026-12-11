@@ -5700,7 +5700,7 @@ function Fo(e) {
 }
 //#endregion
 //#region src/app/host-ports.ts
-var Io = "1.1.0", Lo = `${O}.filter`, Ro = `${O}-room`, zo = {
+var Io = "1.1.1", Lo = `${O}.filter`, Ro = `${O}-room`, zo = {
 	gone: "The room's folder isn't there: its drive or share may not be connected.",
 	unwritable: "Safelight can't write into the room's folder.",
 	unknown: "Safelight doesn't know the room's folder any more. Choose it again."
@@ -6499,27 +6499,24 @@ function Ts({ text: e }) {
 	}, e);
 }
 function Es({ view: e, now: t }) {
-	let { Section: n, Stack: r, Row: i, Text: a, tokens: o } = Z, s = e.engine?.members ?? [];
-	return /* @__PURE__ */ X.createElement(n, { title: "People" }, s.length === 0 ? /* @__PURE__ */ X.createElement(a, {
+	let { ColourMark: n, Section: r, Stack: i, Row: a, Text: o, tokens: s } = Z, c = e.engine?.members ?? [];
+	return /* @__PURE__ */ X.createElement(r, { title: "People" }, c.length === 0 ? /* @__PURE__ */ X.createElement(o, {
 		size: "xs",
 		tone: "muted"
-	}, "Nobody else has been heard from yet.") : /* @__PURE__ */ X.createElement(r, { gap: 4 }, s.map((e) => /* @__PURE__ */ X.createElement(i, {
+	}, "Nobody else has been heard from yet.") : /* @__PURE__ */ X.createElement(i, { gap: 4 }, c.map((e) => /* @__PURE__ */ X.createElement(a, {
 		key: e.id,
 		gap: 6,
 		align: "baseline"
-	}, /* @__PURE__ */ X.createElement("span", { style: {
-		width: 6,
-		height: 6,
-		borderRadius: 3,
-		flex: "none",
-		background: e.fresh ? o.labelGreen : o.textMuted
-	} }), /* @__PURE__ */ X.createElement(a, null, e.name), e.role && /* @__PURE__ */ X.createElement(a, {
+	}, /* @__PURE__ */ X.createElement(n, {
+		colour: e.fresh ? s.labelGreen : s.textMuted,
+		filled: e.fresh
+	}), /* @__PURE__ */ X.createElement(o, null, e.name), e.role && /* @__PURE__ */ X.createElement(o, {
 		size: "xs",
 		tone: "muted"
 	}, Ho[e.role]), /* @__PURE__ */ X.createElement("div", { style: {
 		flex: 1,
 		minWidth: 0
-	} }, /* @__PURE__ */ X.createElement(Ts, { text: e.fresh ? e.photo ? `${Qo(e.module, e.editing, e.role)} ${Q.photoNameFor(e.photo)}` : Qo(e.module, !1, e.role) : `seen ${Ko(e.seenAt, t)}` })), /* @__PURE__ */ X.createElement("span", { style: { flex: "none" } }, /* @__PURE__ */ X.createElement(a, {
+	} }, /* @__PURE__ */ X.createElement(Ts, { text: e.fresh ? e.photo ? `${Qo(e.module, e.editing, e.role)} ${Q.photoNameFor(e.photo)}` : Qo(e.module, !1, e.role) : `seen ${Ko(e.seenAt, t)}` })), /* @__PURE__ */ X.createElement("span", { style: { flex: "none" } }, /* @__PURE__ */ X.createElement(o, {
 		size: "xs",
 		tone: e.link === "direct" ? "success" : "muted",
 		title: Yo(e)
@@ -6788,27 +6785,25 @@ function Ns() {
 //#endregion
 //#region src/ui/PresenceBar.tsx
 function Ps() {
-	let { Text: e, tokens: t } = Z, n = _s(), r = (n.engine?.members ?? []).filter((e) => e.fresh);
-	return n.phase !== "running" || r.length === 0 ? null : /* @__PURE__ */ X.createElement("div", { style: {
+	let { ColourMark: e, Text: t, tokens: n } = Z, r = _s(), i = (r.engine?.members ?? []).filter((e) => e.fresh);
+	return r.phase !== "running" || i.length === 0 ? null : /* @__PURE__ */ X.createElement("div", { style: {
 		display: "flex",
 		gap: 14,
 		padding: "3px 10px",
-		borderBottom: `1px solid ${t.borderSubtle}`,
+		borderBottom: `1px solid ${n.borderSubtle}`,
 		overflow: "hidden",
 		whiteSpace: "nowrap"
-	} }, r.map((n) => /* @__PURE__ */ X.createElement("span", {
-		key: n.id,
+	} }, i.map((r) => /* @__PURE__ */ X.createElement("span", {
+		key: r.id,
 		style: {
 			display: "inline-flex",
 			alignItems: "center",
 			gap: 5
 		}
-	}, /* @__PURE__ */ X.createElement("span", { style: {
-		width: 6,
-		height: 6,
-		borderRadius: 3,
-		background: n.editing ? t.labelYellow : t.labelGreen
-	} }), /* @__PURE__ */ X.createElement(e, null, n.name), n.photo && /* @__PURE__ */ X.createElement(e, { tone: "secondary" }, Qo(n.module, n.editing, n.role), " ", Q.photoNameFor(n.photo)))));
+	}, /* @__PURE__ */ X.createElement(e, {
+		colour: r.editing ? n.labelYellow : n.labelGreen,
+		filled: r.editing
+	}), /* @__PURE__ */ X.createElement(t, null, r.name), r.photo && /* @__PURE__ */ X.createElement(t, { tone: "secondary" }, Qo(r.module, r.editing, r.role), " ", Q.photoNameFor(r.photo)))));
 }
 //#endregion
 //#region src/index.tsx

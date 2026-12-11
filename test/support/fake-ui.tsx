@@ -49,6 +49,7 @@ export const fakeUi: Kit = {
     </section>
   ),
   Card: ({ children }) => <div>{children}</div>,
+  ColourMark: ({ colour, filled }) => <span data-mark={colour} data-filled={filled ? "true" : "false"} />,
   Badge: ({ children }) => <span>{children}</span>,
   Text: ({ tone = "primary", size = "sm", mono, truncate, selectable, role, title, children }) => (
     <span

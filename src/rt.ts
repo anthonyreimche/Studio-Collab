@@ -14,6 +14,7 @@ export type Kit = Pick<
   | "Badge"
   | "Button"
   | "Card"
+  | "ColourMark"
   | "Field"
   | "List"
   | "ListRow"

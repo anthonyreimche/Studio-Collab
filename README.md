@@ -49,7 +49,7 @@ The shared folder's provider and the relay only ever see sealed data:
 not your photos' names, your ratings, your keywords or your edits. Your photos
 themselves stay where your team keeps them; Studio Collab never copies them.
 
-Needs Safelight 3.2.10.
+Needs Safelight 3.2.11.
 
 ## Before you start
 

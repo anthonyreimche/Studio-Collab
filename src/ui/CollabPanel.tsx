@@ -194,7 +194,7 @@ function Doing({ text }: { text: string }) {
 }
 
 function People({ view, now }: { view: SessionView; now: number }) {
-  const { Section, Stack, Row, Text, tokens } = ui;
+  const { ColourMark, Section, Stack, Row, Text, tokens } = ui;
   const members = view.engine?.members ?? [];
   return (
     <Section title="People">
@@ -204,15 +204,7 @@ function People({ view, now }: { view: SessionView; now: number }) {
         <Stack gap={4}>
           {members.map((m) => (
             <Row key={m.id} gap={6} align="baseline">
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 3,
-                  flex: "none",
-                  background: m.fresh ? tokens.labelGreen : tokens.textMuted,
-                }}
-              />
+              <ColourMark colour={m.fresh ? tokens.labelGreen : tokens.textMuted} filled={m.fresh} />
               <Text>{m.name}</Text>
               {m.role && <Text size="xs" tone="muted">{ROLE_LABELS[m.role]}</Text>}
               <div style={{ flex: 1, minWidth: 0 }}>
