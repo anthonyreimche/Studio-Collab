@@ -4,6 +4,7 @@
 // catalogue opens the one or selects the several; any other line is text, not
 // a button, laid out as the kit's rows are.
 
+import { useT } from "../i18n";
 import { React, session, ui } from "../rt";
 import { ago } from "./format";
 
@@ -28,17 +29,20 @@ function TextRow({ label, detail }: { label: string; detail: string }) {
 
 export function ActivitySection({ now }: { now: number }) {
   const { Button, List, ListRow, Section, Stack, Text } = ui;
+  const t = useT();
   const [shown, setShown] = React.useState(PAGE);
   const items = session.activity(shown + 1);
   return (
-    <Section title="Activity">
+    <Section title={t("Activity")}>
       {items.length === 0 ? (
-        <Text size="xs" tone="muted">No changes yet.</Text>
+        <Text size="xs" tone="muted">{t("No changes yet.")}</Text>
       ) : (
         <Stack gap={4}>
-          <List ariaLabel="Activity">
+          <List ariaLabel={t("Activity")}>
             {items.slice(0, shown).map((item) => {
-              const text = `${item.where ? `${item.where}: ` : ""}${item.who} ${item.what}`;
+              const text = item.where
+                ? t("{where}: {who} {what}", { where: item.where, who: item.who, what: item.what })
+                : t("{who} {what}", { who: item.who, what: item.what });
               const found = session.photoIdsFor(item.photos).length;
               if (found === 0) return <TextRow key={item.key} label={text} detail={ago(item.at, now)} />;
               return (
@@ -46,7 +50,7 @@ export function ActivitySection({ now }: { now: number }) {
                   key={item.key}
                   label={text}
                   detail={ago(item.at, now)}
-                  title={`${text}. ${found === 1 ? "Click to open the photo." : "Click to select them."}`}
+                  title={found === 1 ? t("{line}. Click to open the photo.", { line: text }) : t("{line}. Click to select them.", { line: text })}
                   onClick={() => session.openPhotos(item.photos)}
                 />
               );
@@ -54,7 +58,7 @@ export function ActivitySection({ now }: { now: number }) {
           </List>
           {items.length > shown && (
             <Button size="sm" variant="ghost" onClick={() => setShown(shown + PAGE * 2)}>
-              Show more
+              {t("Show more")}
             </Button>
           )}
         </Stack>

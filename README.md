@@ -315,6 +315,10 @@ kept small.
 - A computer whose clock runs more than 10 minutes ahead has its changes held
   until its clock is right; the panel names it.
 
+## Languages
+
+From 1.2.0, on Safelight 3.2.11 or newer, the panel, the presence line, the thumbnail badges, the note pins and Preferences ▸ Studio Collab follow Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text. Undo's step names and the project history's commit messages stay in English, because they are saved; why a teammate's Safelight couldn't send a branch travels in English and shows in yours. Names, branch names, collection names and keywords show as the team typed them.
+
 ## What isn't synced
 
 Rotation, stacks, creating virtual copies, file moves and renames (the

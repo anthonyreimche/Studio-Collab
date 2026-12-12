@@ -9,6 +9,7 @@
 
 import type { PointerEvent } from "react";
 import type { SessionView } from "../app/session";
+import { useT } from "../i18n";
 import { React, host, session, ui } from "../rt";
 import type { CanvasTool, OverlayPoint } from "../safelight";
 import type { ReviewNote } from "../sync/notes";
@@ -70,6 +71,7 @@ export function NotesOverlay() {
 function PlaceNote() {
   const overlay = host.develop.useDevelopOverlay();
   const { photoId, notes } = useNotesHere();
+  const t = useT();
   const root = React.useRef<HTMLDivElement | null>(null);
   const { toScreen, toImage } = overlay;
   if (!photoId || !toScreen || !toImage) return null;
@@ -87,7 +89,7 @@ function PlaceNote() {
     <div ref={root} style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
       <div
         data-note-surface=""
-        title="Click where the note belongs"
+        title={t("Click where the note belongs")}
         style={{ position: "absolute", inset: 0, cursor: host.cursors.resolve("crosshair"), touchAction: "none" }}
         onPointerDown={onDown}
       />
@@ -105,6 +107,7 @@ export const NOTE_TOOL: CanvasTool = {
 /** The picked note's whole thread: its text, the replies, a reply field. */
 function Thread({ note, n, photoId }: { note: ReviewNote; n: number; photoId: string }) {
   const { Button, Row, Stack, Text, TextInput, tokens } = ui;
+  const t = useT();
   const [reply, setReply] = React.useState("");
   const send = () => {
     session.replyToNote(photoId, note.id, reply);
@@ -127,12 +130,12 @@ function Thread({ note, n, photoId }: { note: ReviewNote; n: number; photoId: st
               onKeyDown={(e) => {
                 if (e.key === "Enter") send();
               }}
-              placeholder="Reply"
-              aria-label={`Reply to note ${n}`}
+              placeholder={t("Reply")}
+              aria-label={t("Reply to note {n}", { n })}
             />
           </div>
           <Button size="sm" disabled={!reply.trim()} onClick={send}>
-            Reply
+            {t("Reply")}
           </Button>
         </Row>
       </Stack>
@@ -143,6 +146,7 @@ function Thread({ note, n, photoId }: { note: ReviewNote; n: number; photoId: st
 export function NotesSection({ view, now }: { view: SessionView; now: number }) {
   const { Button, List, ListRow, Row, Section, Stack, Text, TextInput } = ui;
   const held = host.develop.useCanvasToolHeld();
+  const t = useT();
   const [text, setText] = React.useState("");
   const photoId = view.here.photoId;
   if (!photoId) return null;
@@ -168,11 +172,11 @@ export function NotesSection({ view, now }: { view: SessionView; now: number }) 
   };
   return (
     <Section
-      title="Notes"
+      title={t("Notes")}
       right={
         placing ? (
-          <Button size="sm" variant="ghost" title="Click the photo where the note belongs" onClick={cancel}>
-            Cancel
+          <Button size="sm" variant="ghost" title={t("Click the photo where the note belongs")} onClick={cancel}>
+            {t("Cancel")}
           </Button>
         ) : (
           <Button
@@ -181,14 +185,14 @@ export function NotesSection({ view, now }: { view: SessionView; now: number }) 
             disabled={!inDevelop || !!draft}
             title={
               inDevelop
-                ? "Pin a note to a point of the photo"
+                ? t("Pin a note to a point of the photo")
                 : several
-                  ? "Notes are for one photo at a time: open one in Develop to pin a note to it"
-                  : "Open the photo in Develop to pin a note to it"
+                  ? t("Notes are for one photo at a time: open one in Develop to pin a note to it")
+                  : t("Open the photo in Develop to pin a note to it")
             }
             onClick={add}
           >
-            Add note
+            {t("Add note")}
           </Button>
         )
       }
@@ -205,22 +209,22 @@ export function NotesSection({ view, now }: { view: SessionView; now: number }) 
                   if (e.key === "Enter") post();
                   if (e.key === "Escape") cancel();
                 }}
-                placeholder="Note"
-                aria-label="Note"
+                placeholder={t("Note")}
+                aria-label={t("Note")}
               />
             </div>
             <Button size="sm" disabled={!text.trim()} onClick={post}>
-              Post
+              {t("Post")}
             </Button>
             <Button size="sm" variant="ghost" onClick={cancel}>
-              Cancel
+              {t("Cancel")}
             </Button>
           </Row>
         )}
-        {several && <Text size="xs" tone="muted">Select one photo to see its notes.</Text>}
-        {!several && notes.length === 0 && !draft && <Text size="xs" tone="muted">No notes on this photo.</Text>}
+        {several && <Text size="xs" tone="muted">{t("Select one photo to see its notes.")}</Text>}
+        {!several && notes.length === 0 && !draft && <Text size="xs" tone="muted">{t("No notes on this photo.")}</Text>}
         {!several && notes.length > 0 && (
-          <List ariaLabel="Notes" onBackgroundClick={() => picked >= 0 && session.selectNote(notes[picked].id)}>
+          <List ariaLabel={t("Notes")} onBackgroundClick={() => picked >= 0 && session.selectNote(notes[picked].id)}>
             {notes.map((note, i) => (
               <ListRow
                 key={note.id}
@@ -232,9 +236,9 @@ export function NotesSection({ view, now }: { view: SessionView; now: number }) 
                 onClick={() => session.selectNote(note.id)}
                 actions={[
                   {
-                    label: note.done ? `Reopen note ${i + 1}` : `Resolve note ${i + 1}`,
+                    label: note.done ? t("Reopen note {n}", { n: i + 1 }) : t("Resolve note {n}", { n: i + 1 }),
                     icon: note.done ? "↺" : "✓",
-                    title: note.done ? "Reopen" : "Resolve",
+                    title: note.done ? t("Reopen") : t("Resolve"),
                     pressed: note.done,
                     onClick: () => session.resolveNote(photoId, note.id, !note.done),
                   },
@@ -242,14 +246,14 @@ export function NotesSection({ view, now }: { view: SessionView; now: number }) 
                 onRemove={() =>
                   void ui
                     .confirmDialog({
-                      title: "Delete note",
-                      message: "Delete this note and its replies for everyone in the room?",
-                      confirmLabel: "Delete",
+                      title: t("Delete note"),
+                      message: t("Delete this note and its replies for everyone in the room?"),
+                      confirmLabel: t("Delete"),
                       variant: "danger",
                     })
                     .then((yes) => yes && session.deleteNote(photoId, note.id))
                 }
-                removeLabel={`Delete note ${i + 1}`}
+                removeLabel={t("Delete note {n}", { n: i + 1 })}
               />
             ))}
           </List>

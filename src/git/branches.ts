@@ -27,7 +27,8 @@
 import type { GitAPI, GitMergeResult, GitStatus, GitWriteBackEvent } from "../safelight";
 import type { Engine } from "../sync/engine";
 import type { Change, FieldValue } from "../sync/state";
-import { gitWords, refusalWords } from "./errors";
+import { t } from "../i18n";
+import { REFUSALS, gitWords, refusalShown, refusalWords } from "./errors";
 import { MAX_PACK_BYTES, PackAssembler, packParcels } from "./packs";
 
 /** What branch sharing needs of api.git. */
@@ -257,9 +258,9 @@ export class BranchShare {
   stop(): void {
     this.stopped = true;
     for (const off of this.offs.splice(0)) off();
-    for (const t of [this.writingBack, this.retry]) if (t) clearTimeout(t);
+    for (const timer of [this.writingBack, this.retry]) if (timer) clearTimeout(timer);
     if (this.headPoll) clearInterval(this.headPoll);
-    for (const ask of this.asks.values()) ask.reject(new Error("Left the room"));
+    for (const ask of this.asks.values()) ask.reject(new Error(t("Left the room")));
     this.asks.clear();
   }
 
@@ -453,7 +454,7 @@ export class BranchShare {
 
   /** Start the project's history. */
   async startHistory(): Promise<void> {
-    await this.run("Starting the project history", () => this.opts.git.init());
+    await this.run(t("Starting the project history"), () => this.opts.git.init());
   }
 
   /** Let the room follow the branch HEAD is on now, after its old branch was
@@ -484,7 +485,7 @@ export class BranchShare {
     const saved = await this.saveIfCurrent(name, `Share ${name}`);
     await this.queueRefresh();
     const local = this.local.find((b) => b.name === name);
-    if (!local) throw new Error(`There is no branch “${name}” in this project's history.`);
+    if (!local) throw new Error(t("There is no branch “{name}” in this project's history.", { name }));
     const held = this.roomBranches().find((b) => b.owner === this.me && b.name === name);
     if (held) return { id: held.id, saved };
     const id = randomId(4);
@@ -526,7 +527,7 @@ export class BranchShare {
 
   private async fetchNow(id: string): Promise<string> {
     const b = this.roomBranches().find((x) => x.id === id);
-    if (!b) throw new Error("That branch isn't shared any more.");
+    if (!b) throw new Error(t("That branch isn't shared any more."));
     if (b.owner === this.me || (await this.hasCommit(b.head))) return b.head;
     this.fetching.set(id, { state: "asking", problem: "" });
     this.notify();
@@ -596,7 +597,7 @@ export class BranchShare {
     if (!ask || ask.owner !== from) return;
     if (body.t === "nope") {
       this.asks.delete(transfer);
-      ask.reject(new Error(typeof body.why === "string" ? body.why.slice(0, 200) : "They couldn't send that branch."));
+      ask.reject(new Error(refusalShown(typeof body.why === "string" ? body.why.slice(0, 200) : REFUSALS.failed)));
       return;
     }
     ask.heard();
@@ -624,7 +625,7 @@ export class BranchShare {
     const key = `${from}/${name}`;
     if (this.serving.has(key)) return;
     if (this.serving.size >= MAX_SERVES) {
-      void this.opts.engine.sendParcel(from, [{ t: "nope", x: transfer, why: "They're sending other branches: try again in a moment." }]).catch(() => {});
+      void this.opts.engine.sendParcel(from, [{ t: "nope", x: transfer, why: REFUSALS.busy }]).catch(() => {});
       return;
     }
     const serve = this.serve(name, want.have, from, transfer).finally(() => this.serving.delete(key));
@@ -635,12 +636,12 @@ export class BranchShare {
     const refuse = (why: string) => this.opts.engine.sendParcel(from, [{ t: "nope", x: transfer, why }]);
     try {
       const shared = this.roomBranches().some((b) => b.owner === this.me && b.name === name);
-      if (!transfer || !shared) return await refuse("That branch isn't shared.");
+      if (!transfer || !shared) return await refuse(REFUSALS.notShared);
       const have: string[] = [];
       for (const oid of Array.isArray(haves) ? haves.slice(0, MAX_HAVES) : [])
         if (typeof oid === "string" && OID.test(oid) && (await this.hasCommit(oid))) have.push(oid);
       const pack = await this.opts.git.objects.pack({ ref: name, have });
-      if (pack.bytes.length > MAX_PACK_BYTES) return await refuse("That branch is too big to send this way.");
+      if (pack.bytes.length > MAX_PACK_BYTES) return await refuse(REFUSALS.tooLarge);
       const halted = this.halted;
       const id = `${from}/${transfer}`;
       function* parts() {
@@ -684,7 +685,7 @@ export class BranchShare {
     const head = await this.fetch(id);
     const b = this.roomBranches().find((x) => x.id === id);
     if (!b) return;
-    await this.run(`Opening ${b.name}`, async () => {
+    await this.run(t("Opening {name}", { name: b.name }), async () => {
       this.pauseFirst("here");
       const git = this.opts.git;
       if (b.owner === this.me) {
@@ -706,7 +707,7 @@ export class BranchShare {
    *  the new one both hold them; a name the history refuses, or one already
    *  taken, is refused before that. Sync pauses first. */
   async newBranch(name: string): Promise<void> {
-    await this.run(`Starting ${name}`, async () => {
+    await this.run(t("Starting {name}", { name }), async () => {
       const git = this.opts.git;
       const problem = await git.branches.nameProblem(name);
       if (problem) throw Object.assign(new Error(problem.message), { code: problem.code });
@@ -719,14 +720,14 @@ export class BranchShare {
 
   /** Commit the look on the branch this computer is on. */
   async save(message: string): Promise<void> {
-    await this.run("Saving", () => this.opts.git.commit(message || undefined));
+    await this.run(t("Saving"), () => this.opts.git.commit(message || undefined));
   }
 
   /** Back to the branch the room follows; sync resumes, the room's values
    *  winning. */
   async backToRoom(): Promise<void> {
     const trunk = this.trunk();
-    await this.run("Going back to the room", () => this.opts.git.branches.switch(trunk));
+    await this.run(t("Going back to the room"), () => this.opts.git.branches.switch(trunk));
   }
 
   /** Merge a shared branch into the branch this computer is on. */
@@ -734,6 +735,6 @@ export class BranchShare {
     const head = await this.fetch(id);
     const b = this.roomBranches().find((x) => x.id === id);
     const message = b ? `Merge ${b.name} from ${this.opts.engine.nameOf(b.owner)}` : undefined;
-    return this.run(`Merging ${b?.name ?? "the branch"}`, () => this.opts.git.merge(head, { message }));
+    return this.run(b ? t("Merging {name}", { name: b.name }) : t("Merging the branch"), () => this.opts.git.merge(head, { message }));
   }
 }

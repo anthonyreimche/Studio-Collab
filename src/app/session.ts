@@ -35,6 +35,7 @@ import { assignChanges, readAssignee, type Task } from "../sync/assign";
 import { deleteNote, newNote, readNotes, replyTo, resolveNote, type ReviewNote } from "../sync/notes";
 import { BranchShare, type BranchesView } from "../git/branches";
 import { gitWords } from "../git/errors";
+import { t } from "../i18n";
 import {
   createCollection,
   deleteCollection,
@@ -260,7 +261,7 @@ export class CollabSession {
       engine: view,
       collections: engine ? listCollections(engine.state) : [],
       memberId: engine?.memberId ?? "",
-      team: engine && view ? [{ id: engine.memberId, name: "You" }, ...view.members.map((m) => ({ id: m.id, name: m.name }))] : [],
+      team: engine && view ? [{ id: engine.memberId, name: t("You") }, ...view.members.map((m) => ({ id: m.id, name: m.name }))] : [],
       branches: this.branches?.view() ?? null,
     });
     const shown = this.filter.collection;
@@ -316,7 +317,7 @@ export class CollabSession {
     this.update({ socketAccess });
     const mode = socketAccess === "allowed" ? "socket" : "poll";
     if (mode === "poll" && !(await this.ports.network.hasAccess(config.relayUrl)))
-      throw new Error("Allow the relay's address first: Safelight hasn't been allowed to reach it.");
+      throw new Error(t("Allow the relay's address first: Safelight hasn't been allowed to reach it."));
     return {
       mode,
       make: (cursor: { get(): number; set(n: number): void }): CollabTransport =>
@@ -339,7 +340,7 @@ export class CollabSession {
     const kept = await this.ports.secrets?.get(CODE_SECRET);
     const code = kept ? parseRoomCode(kept) : null;
     if (!code)
-      throw new Error("The room code kept in this computer's keychain can't be read. Leave the room and join again with its code.");
+      throw new Error(t("The room code kept in this computer's keychain can't be read. Leave the room and join again with its code."));
     return code;
   }
 
@@ -350,7 +351,7 @@ export class CollabSession {
       // catalogue and history, and the room carries the team's changes.
       await this.ports.keepOnThisComputer().catch((e: unknown) => {
         const why = e instanceof Error ? e.message : String(e);
-        throw new Error(`Safelight couldn't keep this project's catalogue on this computer, so the room didn't start: ${why}`);
+        throw new Error(t("Safelight couldn't keep this project's catalogue on this computer, so the room didn't start: {why}", { why }));
       });
       const room = await deriveRoom(await this.codeOf(config));
       const memberId = memberIdFor(this.ports.settings, room.roomId);
@@ -491,9 +492,9 @@ export class CollabSession {
 
   async joinRoom(codeText: string, choice: SetupChoice): Promise<void> {
     const code = parseRoomCode(codeText);
-    if (!code) throw new Error("That isn't a room code: it starts with slc1- and is 48 characters long.");
+    if (!code) throw new Error(t("That isn't a room code: it starts with slc1- and is 48 characters long."));
     const project = this.ports.projectKey();
-    if (!project) throw new Error("Open the shoot's folder first: the room follows the project it was joined in.");
+    if (!project) throw new Error(t("Open the shoot's folder first: the room follows the project it was joined in."));
     const secrets = this.ports.secrets;
     const keychain = !!secrets && (await secrets.available());
     if (secrets && keychain) await secrets.set(CODE_SECRET, code);
@@ -573,7 +574,7 @@ export class CollabSession {
       editedBy: here.filter((m) => m.editing).map((m) => m.name),
       viewedBy: here.filter((m) => !m.editing).map((m) => m.name),
       waitingEdit,
-      waitingEditBy: members.find((m) => m.id === author)?.name ?? "Someone",
+      waitingEditBy: members.find((m) => m.id === author)?.name ?? t("Someone"),
       tooBig: sync.oversized.has(photoId),
       collections: listCollections(engine.state)
         .filter((c) => inCollection(sync, photoId, c.id))
@@ -584,8 +585,8 @@ export class CollabSession {
   /** A member's name as the panel shows it: "You" for this member. */
   nameOf(memberId: string): string {
     const engine = this.engine;
-    if (!engine) return "Someone";
-    return memberId === engine.memberId ? "You" : engine.nameOf(memberId);
+    if (!engine) return t("Someone");
+    return memberId === engine.memberId ? t("You") : engine.nameOf(memberId);
   }
 
   /** The file name of the photo a member's presence names, for the panel. */
@@ -743,32 +744,38 @@ export class CollabSession {
       (b) => b.share(name),
       ({ saved }) =>
         saved
-          ? `Shared ${name}, with your unsaved changes to ${saved} ${saved === 1 ? "photo" : "photos"} saved first.`
-          : `Shared ${name} as last saved.`,
+          ? t("Shared {name}, with your unsaved changes to {count} photos saved first.", { name, count: saved })
+          : t("Shared {name} as last saved.", { name }),
     );
   updateBranch = (id: string, name: string) =>
     this.branch(
       (b) => b.update(id),
       (saved) =>
-        saved ? `Saved and shared your changes to ${saved} ${saved === 1 ? "photo" : "photos"} on ${name}.` : `${name} was already up to date.`,
+        saved
+          ? t("Saved and shared your changes to {count} photos on {name}.", { name, count: saved })
+          : t("{name} was already up to date.", { name }),
     );
   unshareBranch = (id: string) => this.branch(async (b) => b.unshare(id));
   fetchBranch = (id: string) => this.branch((b) => b.fetch(id));
   tryBranch = (id: string) => this.branch((b) => b.tryBranch(id));
   newBranch = (name: string) => this.branch((b) => b.newBranch(name.trim()));
-  saveBranch = (message: string) => this.branch((b) => b.save(message.trim()), () => "Saved to the branch.");
+  saveBranch = (message: string) => this.branch((b) => b.save(message.trim()), () => t("Saved to the branch."));
   backToRoom = () => this.branch((b) => b.backToRoom());
   mergeBranch = (id: string) =>
     this.branch(
       (b) => b.merge(id),
       (r) => {
         const parts = [
-          r.kind === "up-to-date" ? "Nothing to merge: you have all of it." : `Merged: ${r.restored.length} ${r.restored.length === 1 ? "photo" : "photos"} changed.`,
+          r.kind === "up-to-date"
+            ? t("Nothing to merge: you have all of it.")
+            : t("Merged: {count} photos changed.", { count: r.restored.length }),
         ];
         if (r.conflicts.length)
-          parts.push(`${r.conflicts.length} ${r.conflicts.length === 1 ? "setting" : "settings"} changed on both sides kept the newer change.`);
+          parts.push(t("{count} settings changed on both sides kept the newer change.", { count: r.conflicts.length }));
         if (r.notInCatalogue.length)
-          parts.push(`${r.notInCatalogue.length} ${r.notInCatalogue.length === 1 ? "photo isn't" : "photos aren't"} in this catalogue under the same id and stayed as they were.`);
+          parts.push(
+            t("{count} photos aren't in this catalogue under the same id and stayed as they were.", { count: r.notInCatalogue.length }),
+          );
         return parts.join(" ");
       },
     );

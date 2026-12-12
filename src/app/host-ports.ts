@@ -1,5 +1,6 @@
 // The session's ports, made from the extension API Safelight hands activate().
 
+import { t } from "../i18n";
 import type { SafelightAPI } from "../safelight";
 import { EXTENSION_ID } from "../settings";
 import { indexedDbStore } from "../sync/local-store";
@@ -7,11 +8,11 @@ import { handleFolder } from "../transport/folder-like";
 import { adaptPeer } from "../realtime/rtc-adapter";
 import type { AppPorts, Whereabouts } from "./ports";
 
-export const APP_VERSION = "1.1.1";
+export const APP_VERSION = "1.2.0";
 const FILTER_ID = `${EXTENSION_ID}.filter`;
 const FOLDER_PICKER_ID = `${EXTENSION_ID}-room`;
 
-const PROBLEMS = {
+export const PROBLEMS = {
   gone: "The room's folder isn't there: its drive or share may not be connected.",
   unwritable: "Safelight can't write into the room's folder.",
   unknown: "Safelight doesn't know the room's folder any more. Choose it again.",
@@ -87,7 +88,7 @@ export function hostPorts(api: SafelightAPI, editStored: Set<(photoId: string) =
     },
     openFolder: async (token) => {
       const kept = await api.project.openKeptDirectory(token);
-      return "folder" in kept ? handleFolder(kept.folder) : PROBLEMS[kept.problem];
+      return "folder" in kept ? handleFolder(kept.folder) : t(PROBLEMS[kept.problem]);
     },
     network: {
       requestAccess: (url) => api.network.requestAccess(url),

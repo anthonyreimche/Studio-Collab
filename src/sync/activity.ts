@@ -6,6 +6,7 @@
 // joining reads the room's log while catching up, so its feed starts with what
 // that log still holds.
 
+import { list, t } from "../i18n";
 import type { Change, FieldValue, Op } from "./state";
 
 export interface ActivityEntry {
@@ -247,55 +248,82 @@ export interface ActivityLine {
   photos: string[];
 }
 
-const STAGE_NAMES: Record<string, string> = { shot: "Shot", culled: "Culled", edited: "Edited", exported: "Exported" };
+export const STAGE_NAMES: Record<string, string> = { shot: "Shot", culled: "Culled", edited: "Edited", exported: "Exported" };
+
+/** Safelight's colour labels, as a line names them. */
+export const LABEL_NAMES: Record<string, string> = { red: "red", yellow: "yellow", green: "green", blue: "blue", purple: "purple" };
 
 /** A change that gave the photos different values, in words. */
 function mixed(field: string, many: boolean): string {
-  const it = many ? "them" : "it";
-  if (field === "rating") return `rated ${it}`;
-  if (field === "flag") return `flagged ${it}`;
-  if (field === "label") return `labelled ${it}`;
-  if (field === "stage") return many ? "changed their stages" : "changed its stage";
-  return many ? "changed who they're sent to" : "changed who it's sent to";
+  if (field === "rating") return many ? t("rated them") : t("rated it");
+  if (field === "flag") return many ? t("flagged them") : t("flagged it");
+  if (field === "label") return many ? t("labelled them") : t("labelled it");
+  if (field === "stage") return many ? t("changed their stages") : t("changed its stage");
+  return many ? t("changed who they're sent to") : t("changed who it's sent to");
 }
 
 /** A change in words; `many` when the op changed several photos. */
 function phrase(change: Change, ctx: ActivityContext, many: boolean): string | null {
   const [entity, field, value] = change;
   const is = (v: FieldValue) => value === v;
-  const it = many ? "them" : "it";
   if (entity.startsWith("c:branch.")) {
-    const name = ctx.branchName(entity) ?? "a branch";
-    if (field === "name") return `shared the branch “${name}”`;
-    if (field === "head") return `updated the branch “${name}”`;
-    if (field === "deleted" && is(true)) return `stopped sharing the branch “${name}”`;
+    const name = { name: ctx.branchName(entity) ?? t("a branch") };
+    if (field === "name") return t("shared the branch “{name}”", name);
+    if (field === "head") return t("updated the branch “{name}”", name);
+    if (field === "deleted" && is(true)) return t("stopped sharing the branch “{name}”", name);
     return null;
   }
   if (entity.startsWith("c:")) {
-    if (field === "name") return `named a team collection “${String(value)}”`;
-    if (field === "deleted" && is(true)) return "deleted a team collection";
+    if (field === "name") return t("named a team collection “{name}”", { name: String(value) });
+    if (field === "deleted" && is(true)) return t("deleted a team collection");
     return null;
   }
   if (ONE_PHRASE.has(field) && value === null) return mixed(field, many);
-  if (field === "rating") return value === 0 ? (many ? "cleared their ratings" : "cleared its rating") : `rated ${it} ★${String(value)}`;
-  if (field === "flag") return is("pick") ? `picked ${it}` : is("reject") ? `rejected ${it}` : `unflagged ${it}`;
-  if (field === "label") return is("none") ? (many ? "cleared their labels" : "cleared its label") : `labelled ${it} ${String(value)}`;
-  if (field.startsWith("kw/")) return `${is(true) ? "added" : "removed"} “${field.slice(3)}”`;
-  if (field === "stage") return `moved ${it} to ${STAGE_NAMES[String(value)] ?? String(value)}`;
-  if (field === "assignee")
-    return value === "" ? `took ${it} off everyone's list` : `sent ${it} to ${value === ctx.me ? "you" : ctx.nameOf(String(value))}`;
-  if (field.startsWith("e/")) return many ? "changed their edits" : "changed its edit";
-  if (field.startsWith("col/")) {
-    const name = ctx.collectionName(field.slice(4)) ?? "a team collection";
-    return is(true) ? `added ${it} to ${name}` : `took ${it} out of ${name}`;
+  if (field === "rating") {
+    if (value === 0) return many ? t("cleared their ratings") : t("cleared its rating");
+    const stars = { stars: String(value) };
+    return many ? t("rated them ★{stars}", stars) : t("rated it ★{stars}", stars);
   }
-  if (/^n\/[0-9a-f]{8}$/.test(field)) return value === null ? "deleted a note" : "left a note";
-  if (field.includes("/r/")) return "replied to a note";
-  if (field.endsWith("/done")) return is(true) ? "resolved a note" : "reopened a note";
+  if (field === "flag") {
+    if (is("pick")) return many ? t("picked them") : t("picked it");
+    if (is("reject")) return many ? t("rejected them") : t("rejected it");
+    return many ? t("unflagged them") : t("unflagged it");
+  }
+  if (field === "label") {
+    if (is("none")) return many ? t("cleared their labels") : t("cleared its label");
+    const colour = String(value);
+    const label = { label: Object.hasOwn(LABEL_NAMES, colour) ? t(LABEL_NAMES[colour]) : colour };
+    return many ? t("labelled them {label}", label) : t("labelled it {label}", label);
+  }
+  if (field.startsWith("kw/")) {
+    const keyword = { keyword: field.slice(3) };
+    return is(true) ? t("added “{keyword}”", keyword) : t("removed “{keyword}”", keyword);
+  }
+  if (field === "stage") {
+    const named = STAGE_NAMES[String(value)];
+    const stage = { stage: named ? t(named) : String(value) };
+    return many ? t("moved them to {stage}", stage) : t("moved it to {stage}", stage);
+  }
+  if (field === "assignee") {
+    if (value === "") return many ? t("took them off everyone's list") : t("took it off everyone's list");
+    if (value === ctx.me) return many ? t("sent them to you") : t("sent it to you");
+    const name = { name: ctx.nameOf(String(value)) };
+    return many ? t("sent them to {name}", name) : t("sent it to {name}", name);
+  }
+  if (field.startsWith("e/")) return many ? t("changed their edits") : t("changed its edit");
+  if (field.startsWith("col/")) {
+    const name = { name: ctx.collectionName(field.slice(4)) ?? t("a team collection") };
+    if (is(true)) return many ? t("added them to {name}", name) : t("added it to {name}", name);
+    return many ? t("took them out of {name}", name) : t("took it out of {name}", name);
+  }
+  if (/^n\/[0-9a-f]{8}$/.test(field)) return value === null ? t("deleted a note") : t("left a note");
+  if (field.includes("/r/")) return t("replied to a note");
+  if (field.endsWith("/done")) return is(true) ? t("resolved a note") : t("reopened a note");
   return null;
 }
 
-/** "Ana", "Ana and Ben", "Ana, Ben and Cara". */
+/** "Ana", "Ana and Ben", "Ana, Ben and Cara", in English: for undo's step
+ *  names, which are saved with the edit. */
 export function listed(names: string[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
 }
@@ -303,8 +331,8 @@ export function listed(names: string[]): string {
 /** The notice a member coming back gets: who changed how many photos while
  *  it was away. */
 export function caughtUpWords(names: string[], photos: number): string {
-  if (photos === 0) return `Caught up with what ${listed(names)} changed while you were away.`;
-  return `Caught up: ${listed(names)} changed ${photos} ${photos === 1 ? "photo" : "photos"} while you were away.`;
+  if (photos === 0) return t("Caught up with what {names} changed while you were away.", { names: list(names) });
+  return t("Caught up: {names} changed {count} photos while you were away.", { names: list(names), count: photos });
 }
 
 export function describeActivity(entry: ActivityEntry, ctx: ActivityContext): ActivityLine {
@@ -314,11 +342,13 @@ export function describeActivity(entry: ActivityEntry, ctx: ActivityContext): Ac
     if (words && !phrases.includes(words)) phrases.push(words);
   }
   const more = Math.max(entry.phrases, phrases.length) - SHOWN_PHRASES;
-  const what = more > 0 ? `${phrases.slice(0, SHOWN_PHRASES).join(", ")} and ${more} more` : phrases.join(", ");
+  const joined = (shown: string[]) => (shown.length ? shown.reduce((earlier, later) => t("{earlier}, {later}", { earlier, later })) : "");
+  const what = more > 0 ? t("{phrases} and {count} more", { phrases: joined(phrases.slice(0, SHOWN_PHRASES)), count: more }) : joined(phrases);
   return {
-    who: entry.by === ctx.me ? "You" : ctx.nameOf(entry.by),
+    who: entry.by === ctx.me ? t("You") : ctx.nameOf(entry.by),
     what,
-    where: entry.photos === 1 && entry.keys[0] ? photoName(entry.keys[0]) : entry.photos > 1 ? `${entry.photos} photos` : "",
+    where:
+      entry.photos === 1 && entry.keys[0] ? photoName(entry.keys[0]) : entry.photos > 1 ? t("{count} photos", { count: entry.photos }) : "",
     photos: entry.keys,
   };
 }

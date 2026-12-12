@@ -12,6 +12,7 @@
 // compaction is the durable transport's alone.
 
 import type { Room } from "../crypto/room";
+import { t } from "../i18n";
 import type { CollabTransport, ParcelEntries, TransportLink, TransportSink } from "../transport/types";
 import { PeerMesh, type CreatePeer, type IceServer, type MeshOptions } from "./mesh";
 import { SignalMux, signalTopic, type BusPhase, type SignalBus } from "./signal";
@@ -117,7 +118,7 @@ export class MeshTransport implements CollabTransport {
 
   async sendParcel(to: string, entries: ParcelEntries, tag?: string): Promise<void> {
     if (await this.mesh?.sendParcel(to, entries)) return;
-    if (!this.opts.durable.sendParcel) throw new Error("There is no way to that teammate now.");
+    if (!this.opts.durable.sendParcel) throw new Error(t("There is no way to that teammate now."));
     await this.opts.durable.sendParcel(to, entries, tag);
   }
 
@@ -126,7 +127,7 @@ export class MeshTransport implements CollabTransport {
   }
 
   async compact(entries: string[], through: number): Promise<void> {
-    if (!this.opts.durable.compact) throw new Error("This room's record can't be compacted.");
+    if (!this.opts.durable.compact) throw new Error(t("This room's record can't be compacted."));
     await this.opts.durable.compact(entries, through);
   }
 

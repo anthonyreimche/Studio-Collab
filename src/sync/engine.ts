@@ -5,6 +5,7 @@
 // (CatalogSync does) or of the medium (the transport does).
 
 import { openEntry, sealEntry, type Room } from "../crypto/room";
+import { t } from "../i18n";
 import type { CollabTransport, ReceivedEntry, TransportPhase, TransportSink } from "../transport/types";
 import { ChangeClock } from "./clock";
 import { ActivityLog, type ActivityEntry } from "./activity";
@@ -269,8 +270,8 @@ export class Engine {
     this.flushTimer = null;
     this.flush();
     this.stopped = true;
-    for (const t of [this.saveTimer, this.presenceTimer]) if (t) clearTimeout(t);
-    for (const t of this.timers) clearTimeout(t);
+    for (const timer of [this.saveTimer, this.presenceTimer]) if (timer) clearTimeout(timer);
+    for (const timer of this.timers) clearTimeout(timer);
     if (this.tickTimer) clearInterval(this.tickTimer);
     if (this.presenceTimerEvery) clearInterval(this.presenceTimerEvery);
     await this.work;
@@ -368,7 +369,7 @@ export class Engine {
    *  forgetParcel. */
   async sendParcel(to: string, bodies: Iterable<FieldValue>, tag?: string): Promise<void> {
     const transport = this.transport;
-    if (!transport?.sendParcel) throw new Error("This room's connection can't carry that to one teammate.");
+    if (!transport?.sendParcel) throw new Error(t("This room's connection can't carry that to one teammate."));
     const { room, memberId } = this.opts;
     async function* sealed() {
       for (const body of bodies) {

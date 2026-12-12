@@ -7,19 +7,33 @@
 import type { SessionView } from "../app/session";
 import { readOnlyWords } from "../git/errors";
 import type { SharedBranch } from "../git/branches";
+import { t, useT } from "../i18n";
 import { React, session, ui } from "../rt";
 import { pausedLine } from "./format";
 
 function stateText(b: SharedBranch): string {
-  const who = b.mine ? "yours" : b.ownerName;
-  if (b.state === "asking") return `${who}, asking…`;
-  if (b.state === "receiving") return `${who}, receiving…`;
-  if (b.state === "failed") return `${who}, couldn't get it`;
-  return b.merged ? `${who}, merged` : who;
+  if (b.mine) return b.merged ? t("yours, merged") : t("yours");
+  const who = { name: b.ownerName };
+  if (b.state === "asking") return t("{name}, asking…", who);
+  if (b.state === "receiving") return t("{name}, receiving…", who);
+  if (b.state === "failed") return t("{name}, couldn't get it", who);
+  return b.merged ? t("{name}, merged", who) : b.ownerName;
+}
+
+/** The merge confirmation's question: into the branch this computer is on,
+ *  and, while it follows the room, that the room gets what it changes. */
+function mergeQuestion(s: SharedBranch, branch: string | null, paused: boolean): string {
+  const names = { name: s.name, owner: s.ownerName, branch: branch ?? "" };
+  if (paused)
+    return branch ? t("Merge {name} from {owner} into {branch}?", names) : t("Merge {name} from {owner} into the branch you're on?", names);
+  return branch
+    ? t("Merge {name} from {owner} into {branch}? What it changes reaches the room as your changes.", names)
+    : t("Merge {name} from {owner} into the branch you're on? What it changes reaches the room as your changes.", names);
 }
 
 export function BranchesSection({ view }: { view: SessionView }) {
   const { Button, List, ListRow, Row, Section, Select, Stack, Text, TextInput } = ui;
+  const t = useT();
   const [toShare, setToShare] = React.useState("");
   const [fresh, setFresh] = React.useState("");
   const b = view.branches;
@@ -33,32 +47,32 @@ export function BranchesSection({ view }: { view: SessionView }) {
   const picked = unshared.includes(toShare) ? toShare : (unshared[0] ?? "");
   const paused = b.paused ? pausedLine(b) : null;
   return (
-    <Section title="Branches">
+    <Section title={t("Branches")}>
       <Stack gap={6}>
         {!b.initialized ? (
           <Button
             size="sm"
             disabled={blocked}
-            title={tip("Keep a history of this project's edits, which branches are made from and shared")}
+            title={tip(t("Keep a history of this project's edits, which branches are made from and shared"))}
             onClick={() => void session.startHistory()}
           >
-            Start project history
+            {t("Start project history")}
           </Button>
         ) : (
           <>
             {b.trunkMissing ? (
               <Row gap={6}>
                 <Text size="xs" tone="warning">
-                  The room's branch, {b.trunk}, isn't in this history any more.
+                  {t("The room's branch, {trunk}, isn't in this history any more.", { trunk: b.trunk })}
                 </Text>
                 {b.branch && (
                   <Button
                     size="sm"
                     disabled={busy}
-                    title={`Let the room follow ${b.branch}; the room's changes are written over what it shows`}
+                    title={t("Let the room follow {branch}; the room's changes are written over what it shows", { branch: b.branch })}
                     onClick={() => void session.followCurrentBranch()}
                   >
-                    Follow {b.branch}
+                    {t("Follow {branch}", { branch: b.branch })}
                   </Button>
                 )}
               </Row>
@@ -68,42 +82,44 @@ export function BranchesSection({ view }: { view: SessionView }) {
               </Text>
             ) : (
               <Text size="xs" tone="secondary">
-                On {b.branch ?? b.trunk}, the branch the room follows.
+                {t("On {branch}, the branch the room follows.", { branch: b.branch ?? b.trunk })}
               </Text>
             )}
             {b.paused && !b.trunkMissing && (
               <Row gap={6}>
-                <Button size="sm" disabled={blocked} title={tip("Commit the look on this branch")} onClick={() => void session.saveBranch("")}>
-                  Save
+                <Button size="sm" disabled={blocked} title={tip(t("Commit the look on this branch"))} onClick={() => void session.saveBranch("")}>
+                  {t("Save")}
                 </Button>
                 <Button
                   size="sm"
                   variant="primary"
                   disabled={blocked || !b.trunk}
-                  title={tip(`Switch back to ${b.trunk}; the room's changes are written over what this branch shows`)}
+                  title={tip(t("Switch back to {trunk}; the room's changes are written over what this branch shows", { trunk: b.trunk }))}
                   onClick={() => void session.backToRoom()}
                 >
-                  Back to the room
+                  {t("Back to the room")}
                 </Button>
               </Row>
             )}
             {b.shared.length > 0 && (
-              <List ariaLabel="Shared branches">
+              <List ariaLabel={t("Shared branches")}>
                 {b.shared.map((s) => (
                   <ListRow
                     key={s.id}
                     label={s.name}
-                    detail={s.unsaved > 0 ? `${stateText(s)}, unsaved changes` : stateText(s)}
-                    title={s.problem || (s.mine ? "A branch you share" : `Shared by ${s.ownerName}`)}
+                    detail={s.unsaved > 0 ? t("{state}, unsaved changes", { state: stateText(s) }) : stateText(s)}
+                    title={s.problem || (s.mine ? t("A branch you share") : t("Shared by {name}", { name: s.ownerName }))}
                     actions={
                       s.mine
                         ? s.unsaved > 0
                           ? [
                               {
-                                label: `Update ${s.name}`,
-                                icon: "Update",
+                                label: t("Update {name}", { name: s.name }),
+                                icon: t("Update"),
                                 title: tip(
-                                  `${s.unsaved} ${s.unsaved === 1 ? "photo has" : "photos have"} changes teammates don't have yet: save them to the branch and share them`,
+                                  t("{count} photos have changes teammates don't have yet: save them to the branch and share them", {
+                                    count: s.unsaved,
+                                  }),
                                 ),
                                 disabled: blocked,
                                 onClick: () => void session.updateBranch(s.id, s.name),
@@ -112,9 +128,9 @@ export function BranchesSection({ view }: { view: SessionView }) {
                           : []
                         : [
                             {
-                              label: `Try ${s.name}`,
-                              icon: "Try",
-                              title: tip("Open it on a branch of your own; sync with the room pauses until you go back"),
+                              label: t("Try {name}", { name: s.name }),
+                              icon: t("Try"),
+                              title: tip(t("Open it on a branch of your own; sync with the room pauses until you go back")),
                               disabled: blocked,
                               onClick: () => void session.tryBranch(s.id),
                             },
@@ -122,16 +138,18 @@ export function BranchesSection({ view }: { view: SessionView }) {
                               ? []
                               : [
                                   {
-                                    label: `Merge ${s.name}`,
-                                    icon: "Merge",
-                                    title: tip(`Merge it into ${b.branch ?? "the branch you're on"}`),
+                                    label: t("Merge {name}", { name: s.name }),
+                                    icon: t("Merge"),
+                                    title: tip(
+                                      b.branch ? t("Merge it into {branch}", { branch: b.branch }) : t("Merge it into the branch you're on"),
+                                    ),
                                     disabled: blocked,
                                     onClick: () =>
                                       void ui
                                         .confirmDialog({
-                                          title: "Merge branch",
-                                          message: `Merge ${s.name} from ${s.ownerName} into ${b.branch ?? "the branch you're on"}?${b.paused ? "" : " What it changes reaches the room as your changes."}`,
-                                          confirmLabel: "Merge",
+                                          title: t("Merge branch"),
+                                          message: mergeQuestion(s, b.branch, b.paused),
+                                          confirmLabel: t("Merge"),
                                         })
                                         .then((yes) => (yes ? session.mergeBranch(s.id) : undefined)),
                                   },
@@ -139,7 +157,7 @@ export function BranchesSection({ view }: { view: SessionView }) {
                           ]
                     }
                     onRemove={s.mine ? () => void session.unshareBranch(s.id) : undefined}
-                    removeLabel={`Stop sharing ${s.name}`}
+                    removeLabel={t("Stop sharing {name}", { name: s.name })}
                   />
                 ))}
               </List>
@@ -151,30 +169,30 @@ export function BranchesSection({ view }: { view: SessionView }) {
                     value={picked}
                     onChange={setToShare}
                     options={unshared.map((name) => ({ value: name, label: name }))}
-                    ariaLabel="Branch to share"
+                    ariaLabel={t("Branch to share")}
                   />
                 </div>
                 <Button
                   size="sm"
                   disabled={busy || !picked}
-                  title="Let the room fetch, try and merge this branch; changes not yet saved on it are saved first"
+                  title={t("Let the room fetch, try and merge this branch; changes not yet saved on it are saved first")}
                   onClick={() => void session.shareBranch(picked)}
                 >
-                  Share
+                  {t("Share")}
                 </Button>
               </Row>
             )}
             <Row gap={4}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <TextInput value={fresh} onChange={setFresh} placeholder="New branch" aria-label="New branch name" />
+                <TextInput value={fresh} onChange={setFresh} placeholder={t("New branch")} aria-label={t("New branch name")} />
               </div>
               <Button
                 size="sm"
                 disabled={blocked || !fresh.trim()}
-                title={tip("Start a branch from here, to work on a look apart from the room")}
+                title={tip(t("Start a branch from here, to work on a look apart from the room"))}
                 onClick={() => void session.newBranch(fresh).then((started) => started && setFresh(""))}
               >
-                Start
+                {t("Start")}
               </Button>
             </Row>
           </>

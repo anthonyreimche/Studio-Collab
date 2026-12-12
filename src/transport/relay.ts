@@ -9,6 +9,7 @@
 // over the socket addressed to it; the relay passes them to that member alone
 // and keeps none. Both need relay protocol 2.
 
+import { t } from "../i18n";
 import type { CollabTransport, ParcelEntries, ReceivedEntry, TransportSink } from "./types";
 
 export interface RelayRequest {
@@ -67,7 +68,7 @@ const PROTOCOL_2 = 2;
 const PARCEL_BUFFER_BYTES = 1024 * 1024;
 const PARCEL_WAIT_MS = 10;
 
-const AUTH_DETAIL =
+export const AUTH_DETAIL =
   "The relay turned this room down: the room code doesn't match the one the room was opened with on this relay.";
 
 function isWireEntry(v: unknown): v is WireEntry {
@@ -175,7 +176,7 @@ export class RelayTransport implements CollabTransport {
    *  from before compaction. */
   async compact(entries: string[], through: number): Promise<void> {
     if ((await this.relayProtocol()) < PROTOCOL_2)
-      throw new Error("This relay can't compact its record: deploy its newer version.");
+      throw new Error(t("This relay can't compact its record: deploy its newer version."));
     const batches = pushBatches(entries);
     for (const [i, batch] of batches.entries()) await this.push(batch, { through, last: i === batches.length - 1 });
   }
@@ -192,12 +193,12 @@ export class RelayTransport implements CollabTransport {
    *  send buffer is full: the HTTPS mode has no way to pass anything on. */
   async sendParcel(to: string, entries: ParcelEntries): Promise<void> {
     if (this.opts.mode === "poll" || !this.socket || !this.connected)
-      throw new Error("Passing this on through the relay needs its live connection.");
-    if (this.protocol < PROTOCOL_2) throw new Error("This relay can't pass that on: deploy its newer version.");
+      throw new Error(t("Passing this on through the relay needs its live connection."));
+    if (this.protocol < PROTOCOL_2) throw new Error(t("This relay can't pass that on: deploy its newer version."));
     for await (const data of entries) {
       for (;;) {
         const socket = this.socket;
-        if (!socket || !this.connected) throw new Error("The connection to the relay closed while sending");
+        if (!socket || !this.connected) throw new Error(t("The connection to the relay closed while sending"));
         if ((socket.bufferedAmount ?? 0) <= PARCEL_BUFFER_BYTES) break;
         await new Promise((r) => setTimeout(r, PARCEL_WAIT_MS));
       }
@@ -222,12 +223,12 @@ export class RelayTransport implements CollabTransport {
   /** Send `message` over the socket with a new ref; resolves on its answer. */
   private async request(message: Record<string, unknown>): Promise<void> {
     const socket = this.socket;
-    if (!socket || !this.connected) throw new Error("Not connected to the relay");
+    if (!socket || !this.connected) throw new Error(t("Not connected to the relay"));
     const ref = this.nextRef++;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(ref);
-        reject(new Error("The relay didn't answer"));
+        reject(new Error(t("The relay didn't answer")));
       }, PUSH_TIMEOUT_MS);
       this.pending.set(ref, {
         resolve: () => {
@@ -266,7 +267,7 @@ export class RelayTransport implements CollabTransport {
   }
 
   private async problemOf(res: Response): Promise<string> {
-    if (res.status === 401) return AUTH_DETAIL;
+    if (res.status === 401) return t(AUTH_DETAIL);
     try {
       const body: unknown = await res.json();
       if (typeof body === "object" && body !== null && "message" in body && typeof body.message === "string")
@@ -274,7 +275,7 @@ export class RelayTransport implements CollabTransport {
     } catch {
       /* the status says enough */
     }
-    return `The relay answered ${res.status}`;
+    return t("The relay answered {status}", { status: res.status });
   }
 
   private deliver(entries: WireEntry[]): void {
@@ -310,7 +311,7 @@ export class RelayTransport implements CollabTransport {
   private connect(ready: () => void): void {
     const open = this.opts.openSocket;
     if (!open) {
-      this.sink?.status({ phase: "problem", detail: "Live connections aren't available" });
+      this.sink?.status({ phase: "problem", detail: t("Live connections aren't available") });
       ready();
       return;
     }
@@ -368,9 +369,9 @@ export class RelayTransport implements CollabTransport {
         }
         if (code === "auth") {
           this.fatal = true;
-          this.sink?.status({ phase: "problem", detail: AUTH_DETAIL });
+          this.sink?.status({ phase: "problem", detail: t(AUTH_DETAIL) });
         } else if (code === "room-full") {
-          this.sink?.status({ phase: "problem", detail: "The relay's room is full" });
+          this.sink?.status({ phase: "problem", detail: t("The relay's room is full") });
         }
       }
     });
@@ -378,10 +379,10 @@ export class RelayTransport implements CollabTransport {
       if (this.socket === socket) this.socket = null;
       this.connected = false;
       if (this.pinger) clearInterval(this.pinger);
-      this.failPending(new Error("The connection to the relay closed"));
+      this.failPending(new Error(t("The connection to the relay closed")));
       ready();
       if (this.stopped || this.fatal) return;
-      this.sink?.status({ phase: "offline", detail: "Reconnecting to the relay" });
+      this.sink?.status({ phase: "offline", detail: t("Reconnecting to the relay") });
       this.reconnectTimer = setTimeout(() => this.connect(() => {}), this.backoff());
     });
   }
@@ -400,12 +401,12 @@ export class RelayTransport implements CollabTransport {
         });
         if (res.status === 401) {
           this.fatal = true;
-          this.sink?.status({ phase: "problem", detail: AUTH_DETAIL });
+          this.sink?.status({ phase: "problem", detail: t(AUTH_DETAIL) });
           break;
         }
         if (!res.ok) throw new Error(await this.problemOf(res));
         const page: unknown = await res.json();
-        if (typeof page !== "object" || page === null) throw new Error("The relay sent something unreadable");
+        if (typeof page !== "object" || page === null) throw new Error(t("The relay sent something unreadable"));
         const head = "head" in page && typeof page.head === "number" ? page.head : 0;
         if (head < after) {
           this.reset();

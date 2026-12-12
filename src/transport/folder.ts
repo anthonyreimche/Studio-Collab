@@ -28,6 +28,7 @@
 // and ended with an end line; readers read it only while it grows, and the
 // sender removes it once it has arrived, or after an hour.
 
+import { t } from "../i18n";
 import type { FolderLike } from "./folder-like";
 import type { CollabTransport, ParcelEntries, ReceivedEntry, TransportSink } from "./types";
 
@@ -218,7 +219,7 @@ export class FolderTransport implements CollabTransport {
 
   private async parcelsFolder(): Promise<FolderLike> {
     const parcels = await (await this.ownFolder()).folder(PARCELS, true);
-    if (!parcels) throw new Error("Couldn't make this computer's parcels folder in the room");
+    if (!parcels) throw new Error(t("Couldn't make this computer's parcels folder in the room"));
     return parcels;
   }
 
@@ -318,9 +319,9 @@ export class FolderTransport implements CollabTransport {
   private async ownFolder(): Promise<FolderLike> {
     if (this.own) return this.own;
     const members = await this.membersUnder(await this.ownTop(), true);
-    if (!members) throw new Error("Couldn't make the room's folder");
+    if (!members) throw new Error(t("Couldn't make the room's folder"));
     const own = await members.folder(this.opts.memberId, true);
-    if (!own) throw new Error("Couldn't make this computer's folder in the room");
+    if (!own) throw new Error(t("Couldn't make this computer's folder in the room"));
     this.own = own;
     return own;
   }

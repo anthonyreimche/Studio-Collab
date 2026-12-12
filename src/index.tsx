@@ -12,6 +12,7 @@
 
 import { CollabSession } from "./app/session";
 import { hostPorts } from "./app/host-ports";
+import { initI18n } from "./i18n";
 import { initRuntime } from "./rt";
 import type { SafelightAPI } from "./safelight";
 import { EXTENSION_ID, PREFERENCE_FIELDS } from "./settings";
@@ -25,6 +26,7 @@ export const PANEL_ID = `${EXTENSION_ID}.panel`;
 let current: CollabSession | null = null;
 
 export function activate(api: SafelightAPI): void {
+  initI18n(api.i18n);
   const editStored = new Set<(photoId: string) => void>();
   const session = new CollabSession(hostPorts(api, editStored));
   current = session;

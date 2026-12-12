@@ -1,5 +1,6 @@
 // Making or joining a room: the code, and how the room is reached.
 
+import { useT } from "../i18n";
 import { relayAddress } from "../settings";
 import { React, session, ui } from "../rt";
 import type { SetupChoice } from "../app/session";
@@ -9,6 +10,7 @@ type Way = "folder" | "relay";
 
 export function Setup() {
   const { Button, Field, SegmentedControl, Stack, Text, TextInput } = ui;
+  const t = useT();
   const [mode, setMode] = React.useState<Mode>("create");
   const [way, setWay] = React.useState<Way>("folder");
   const [code, setCode] = React.useState("");
@@ -51,43 +53,45 @@ export function Setup() {
         value={mode}
         onChange={(v) => setMode(v === "join" ? "join" : "create")}
         options={[
-          { value: "create", label: "Create a room" },
-          { value: "join", label: "Join a room" },
+          { value: "create", label: t("Create a room") },
+          { value: "join", label: t("Join a room") },
         ]}
       />
       {mode === "join" && (
-        <Field label="Room code">
+        <Field label={t("Room code")}>
           <TextInput
             value={code}
             onChange={setCode}
             placeholder="slc1-…"
-            aria-label="Room code"
-            title="Ask whoever made the room for its code."
+            aria-label={t("Room code")}
+            title={t("Ask whoever made the room for its code.")}
           />
         </Field>
       )}
-      <Field label="Shared through">
+      <Field label={t("Shared through")}>
         <SegmentedControl
           value={way}
           onChange={(v) => setWay(v === "relay" ? "relay" : "folder")}
           options={[
-            { value: "folder", label: "Shared folder" },
-            { value: "relay", label: "Relay" },
+            { value: "folder", label: t("Shared folder") },
+            { value: "relay", label: t("Relay") },
           ]}
         />
       </Field>
       {way === "folder" ? (
-        <Field label="Folder">
+        <Field label={t("Folder")}>
           <Button
             full
-            title="A folder Google Drive, OneDrive, Dropbox, Syncthing or your NAS keeps the same on every computer. Everyone picks their own copy of it. It keeps the room's record; teammates also connect directly, so changes usually arrive at once."
+            title={t(
+              "A folder Google Drive, OneDrive, Dropbox, Syncthing or your NAS keeps the same on every computer. Everyone picks their own copy of it. It keeps the room's record; teammates also connect directly, so changes usually arrive at once.",
+            )}
             onClick={() => void run(async () => setFolder((await session.pickFolder()) ?? folder))}
           >
-            {folder ? folder.label : "Choose folder…"}
+            {folder ? folder.label : t("Choose folder…")}
           </Button>
         </Field>
       ) : (
-        <Field label="Relay address">
+        <Field label={t("Relay address")}>
           <Stack gap={6}>
             <TextInput
               value={relay}
@@ -96,8 +100,8 @@ export function Setup() {
                 setRelayAllowed(false);
               }}
               placeholder="https://relay.your-studio.com"
-              aria-label="Relay address"
-              title="The relay your studio runs (see the extension's README). Changes arrive within a second or two."
+              aria-label={t("Relay address")}
+              title={t("The relay your studio runs (see the extension's README). Changes arrive within a second or two.")}
             />
             <Button
               disabled={!relayUrl || busy}
@@ -107,10 +111,10 @@ export function Setup() {
                 })
               }
             >
-              {relayAllowed ? "Address allowed" : "Allow address"}
+              {relayAllowed ? t("Address allowed") : t("Allow address")}
             </Button>
             {relay && !relayUrl && (
-              <Text size="xs" tone="danger">The address must start with https://</Text>
+              <Text size="xs" tone="danger">{t("The address must start with https://")}</Text>
             )}
           </Stack>
         </Field>
@@ -119,10 +123,12 @@ export function Setup() {
         variant="primary"
         full
         disabled={!choice || busy || (mode === "join" && !code.trim())}
-        title="Everyone may open the same shoot folder. Each computer keeps its own catalogue and project history for it, so only the photos are shared and the room carries the team's changes. Safelight copies what the project's catalogue holds to this computer first."
+        title={t(
+          "Everyone may open the same shoot folder. Each computer keeps its own catalogue and project history for it, so only the photos are shared and the room carries the team's changes. Safelight copies what the project's catalogue holds to this computer first.",
+        )}
         onClick={() => void submit()}
       >
-        {mode === "create" ? "Create room" : "Join room"}
+        {mode === "create" ? t("Create room") : t("Join room")}
       </Button>
       {problem && <Text tone="danger">{problem}</Text>}
     </Stack>

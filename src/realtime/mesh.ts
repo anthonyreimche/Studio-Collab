@@ -13,6 +13,7 @@
 // waiting while its send buffer is full rather than overfilling it.
 
 import type { Room } from "../crypto/room";
+import { t } from "../i18n";
 import type { ParcelEntries } from "../transport/types";
 import { openSignal, sealSignal, type Signal } from "./signal";
 
@@ -183,7 +184,7 @@ export class PeerMesh {
     for await (const entry of entries) {
       for (;;) {
         const channel = open();
-        if (!channel) throw new Error("The direct connection closed while sending");
+        if (!channel) throw new Error(t("The direct connection closed while sending"));
         if ((channel.bufferedAmount ?? 0) <= PARCEL_BUFFER_BYTES) break;
         await new Promise((r) => setTimeout(r, PARCEL_WAIT_MS));
       }

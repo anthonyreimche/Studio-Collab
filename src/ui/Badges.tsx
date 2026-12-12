@@ -4,6 +4,7 @@
 // a short form ("Ed", one initial), shown when the cell's badge row is too
 // narrow for full labels; the tooltip names it whole.
 
+import { useT } from "../i18n";
 import { React, host, session } from "../rt";
 import { initials } from "../app/session";
 import type { ThumbnailBadgeProps } from "../safelight";
@@ -26,11 +27,12 @@ function assigneeName(photoId: string): string {
 
 export function StageBadge({ photo }: ThumbnailBadgeProps) {
   const stage = useBadge(photo.id, stageOf);
+  const t = useT();
   const { ThumbnailBadge } = host.components;
   if (!stage) return null;
   return (
-    <ThumbnailBadge title={`Stage: ${STAGE_LABELS[stage]}`} short={STAGE_SHORT[stage]}>
-      {STAGE_LABELS[stage]}
+    <ThumbnailBadge title={t("Stage: {stage}", { stage: t(STAGE_LABELS[stage]) })} short={t(STAGE_SHORT[stage])}>
+      {t(STAGE_LABELS[stage])}
     </ThumbnailBadge>
   );
 }
@@ -39,11 +41,15 @@ export function AssigneeBadge({ photo }: ThumbnailBadgeProps) {
   const name = useBadge(photo.id, assigneeName);
   // A photo sent to this member shows its own initials: redraw on a rename.
   const own = React.useSyncExternalStore(session.subscribe, () => (name === "you" ? session.getView().profile.name : ""));
+  const t = useT();
   const { ThumbnailBadge } = host.components;
   if (!name) return null;
-  const letters = initials(name === "you" ? own || "You" : name);
+  const letters = initials(name === "you" ? own || t("You") : name);
   return (
-    <ThumbnailBadge title={`Assigned to ${name}`} short={letters.length > 1 ? letters[0] : undefined}>
+    <ThumbnailBadge
+      title={name === "you" ? t("Assigned to you") : t("Assigned to {name}", { name })}
+      short={letters.length > 1 ? letters[0] : undefined}
+    >
       {letters}
     </ThumbnailBadge>
   );

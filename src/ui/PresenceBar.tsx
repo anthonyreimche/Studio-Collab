@@ -1,11 +1,14 @@
 // One line under the Library toolbar: who else is working now and on what.
 
+import { useT } from "../i18n";
 import { React, session, ui } from "../rt";
-import { activity } from "./format";
+import { doing } from "./format";
 import { useSessionView } from "./CollabPanel";
 
 export function PresenceBar() {
   const { ColourMark, Text, tokens } = ui;
+  // doing() words each line: redraw when the language changes.
+  useT();
   const view = useSessionView();
   const here = (view.engine?.members ?? []).filter((m) => m.fresh);
   if (view.phase !== "running" || here.length === 0) return null;
@@ -26,7 +29,7 @@ export function PresenceBar() {
           <Text>{m.name}</Text>
           {m.photo && (
             <Text tone="secondary">
-              {activity(m.module, m.editing, m.role)} {session.photoNameFor(m.photo)}
+              {doing(m.module, m.editing, m.role, session.photoNameFor(m.photo))}
             </Text>
           )}
         </span>

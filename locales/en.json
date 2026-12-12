@@ -1,0 +1,50 @@
+{
+  "Connected directly to {direct} of {count} teammates": {
+    "one": "Connected directly to {direct} of {count} teammate",
+    "other": "Connected directly to {direct} of {count} teammates"
+  },
+  "{count} changes waiting to be sent": {
+    "one": "{count} change waiting to be sent",
+    "other": "{count} changes waiting to be sent"
+  },
+  "{count} entries turned away: not sealed with this room's code": {
+    "one": "{count} entry turned away: not sealed with this room's code",
+    "other": "{count} entries turned away: not sealed with this room's code"
+  },
+  "{count} photos": {
+    "one": "{count} photo",
+    "other": "{count} photos"
+  },
+  "{count} replies": {
+    "one": "{count} reply",
+    "other": "{count} replies"
+  },
+  "Caught up: {names} changed {count} photos while you were away.": {
+    "one": "Caught up: {names} changed {count} photo while you were away.",
+    "other": "Caught up: {names} changed {count} photos while you were away."
+  },
+  "Shared {name}, with your unsaved changes to {count} photos saved first.": {
+    "one": "Shared {name}, with your unsaved changes to {count} photo saved first.",
+    "other": "Shared {name}, with your unsaved changes to {count} photos saved first."
+  },
+  "Saved and shared your changes to {count} photos on {name}.": {
+    "one": "Saved and shared your changes to {count} photo on {name}.",
+    "other": "Saved and shared your changes to {count} photos on {name}."
+  },
+  "Merged: {count} photos changed.": {
+    "one": "Merged: {count} photo changed.",
+    "other": "Merged: {count} photos changed."
+  },
+  "{count} settings changed on both sides kept the newer change.": {
+    "one": "{count} setting changed on both sides kept the newer change.",
+    "other": "{count} settings changed on both sides kept the newer change."
+  },
+  "{count} photos aren't in this catalogue under the same id and stayed as they were.": {
+    "one": "{count} photo isn't in this catalogue under the same id and stayed as they were.",
+    "other": "{count} photos aren't in this catalogue under the same id and stayed as they were."
+  },
+  "{count} photos have changes teammates don't have yet: save them to the branch and share them": {
+    "one": "{count} photo has changes teammates don't have yet: save them to the branch and share them",
+    "other": "{count} photos have changes teammates don't have yet: save them to the branch and share them"
+  }
+}

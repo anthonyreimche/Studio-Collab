@@ -2,9 +2,10 @@
 // api.git call rejects with an Error whose `code` names the reason
 // (GitErrorCode); a reason without words of its own keeps the core's message.
 
+import { t } from "../i18n";
 import type { GitErrorCode } from "../safelight";
 
-const WORDS: Partial<Record<GitErrorCode, string>> = {
+export const WORDS: Partial<Record<GitErrorCode, string>> = {
   unavailable: "The project history isn't available in this window.",
   "not-open": "The project history isn't available in this window.",
   "no-project": "Open the shoot's folder first.",
@@ -35,21 +36,39 @@ export function gitCode(e: unknown): GitErrorCode | null {
 export function gitWords(e: unknown): string {
   const code = gitCode(e);
   const words = code ? WORDS[code] : undefined;
-  return words ?? (e instanceof Error ? e.message : String(e));
+  return words ? t(words) : e instanceof Error ? e.message : String(e);
 }
+
+/** What a teammate may be told when a branch can't be sent to it. They
+ *  travel in English, and are translated under that key where they show. */
+export const REFUSALS = {
+  notFound: "That branch isn't in their history any more.",
+  tooLarge: "That branch is too big to send this way.",
+  noHistory: "Their project has no history open now.",
+  failed: "They couldn't send that branch.",
+  busy: "They're sending other branches: try again in a moment.",
+  notShared: "That branch isn't shared.",
+} as const;
+
+const isRefusal = (why: string): boolean => Object.values<string>(REFUSALS).includes(why);
 
 /** What a teammate is told when this computer can't send a branch: fixed
  *  sentences, never the local detail an error's message may hold. */
 export function refusalWords(e: unknown): string {
   const code = gitCode(e);
-  if (code === "not-found") return "That branch isn't in their history any more.";
-  if (code === "too-large") return "That branch is too big to send this way.";
-  if (code === "not-initialized" || code === "no-project") return "Their project has no history open now.";
-  return "They couldn't send that branch.";
+  if (code === "not-found") return REFUSALS.notFound;
+  if (code === "too-large") return REFUSALS.tooLarge;
+  if (code === "not-initialized" || code === "no-project") return REFUSALS.noHistory;
+  return REFUSALS.failed;
 }
+
+/** A refusal a teammate sent, as the panel shows it: in the language in use
+ *  where it is one of these sentences, else as it came. */
+export const refusalShown = (why: string): string => (isRefusal(why) ? t(why) : why);
 
 /** Why history writes are off here, for a disabled control's tooltip; "" when
  *  they are on. */
 export function readOnlyWords(readOnly: false | "read-only-folder" | "read-only-open" | "main-window-only"): string {
-  return readOnly === false ? "" : (WORDS[readOnly] ?? "");
+  const words = readOnly === false ? undefined : WORDS[readOnly];
+  return words ? t(words) : "";
 }

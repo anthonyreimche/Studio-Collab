@@ -4,6 +4,7 @@
 // relay checks. Each output has its own label, so one tells nothing of another:
 // the relay holds the token's hash and can't open a single entry.
 
+import { t } from "../i18n";
 import { fromBase64Url, toBase64Url } from "./base64";
 
 const CODE_PREFIX = "slc1-";
@@ -41,7 +42,7 @@ const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).
 
 export async function deriveRoom(code: string): Promise<Room> {
   const secret = fromBase64Url(code.slice(CODE_PREFIX.length));
-  if (!secret) throw new Error("Not a room code");
+  if (!secret) throw new Error(t("Not a room code"));
   const base = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
   const [id, key, token] = await Promise.all([
     hkdfBits(base, "room-id", 16),
