@@ -5814,7 +5814,7 @@ function Jo(e) {
 }
 //#endregion
 //#region src/app/host-ports.ts
-var Yo = "1.2.0", Xo = `${k}.filter`, Zo = `${k}-room`, Qo = {
+var Yo = "1.2.1", Xo = `${k}.filter`, Zo = `${k}-room`, Qo = {
 	gone: "The room's folder isn't there: its drive or share may not be connected.",
 	unwritable: "Safelight can't write into the room's folder.",
 	unknown: "Safelight doesn't know the room's folder any more. Choose it again."

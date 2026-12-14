@@ -8,7 +8,7 @@ import { handleFolder } from "../transport/folder-like";
 import { adaptPeer } from "../realtime/rtc-adapter";
 import type { AppPorts, Whereabouts } from "./ports";
 
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.2.1";
 const FILTER_ID = `${EXTENSION_ID}.filter`;
 const FOLDER_PICKER_ID = `${EXTENSION_ID}-room`;
 
